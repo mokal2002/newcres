@@ -90,15 +90,15 @@ export function Footer() {
             <h3 className="font-semibold mb-4">Contact info</h3>
             <ul className="space-y-2.5 text-xs text-muted-foreground">
               <li className="flex items-start gap-2">
-                <MapPin className="h-3.5 w-3.5 text-[#004958] dark:text-[#1491a8] shrink-0 mt-0.5" />
+                <MapPin className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
                 <span>367 Hillcrest Lane, Irvine, CA</span>
               </li>
               <li className="flex items-center gap-2">
-                <Phone className="h-3.5 w-3.5 text-[#004958] dark:text-[#1491a8] shrink-0" />
+                <Phone className="h-3.5 w-3.5 text-primary shrink-0" />
                 <span>(888) 888-8888</span>
               </li>
               <li className="flex items-center gap-2">
-                <Mail className="h-3.5 w-3.5 text-[#004958] dark:text-[#1491a8] shrink-0" />
+                <Mail className="h-3.5 w-3.5 text-primary shrink-0" />
                 <span>support@crescent.com</span>
               </li>
             </ul>

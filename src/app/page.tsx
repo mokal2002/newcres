@@ -86,8 +86,8 @@ export default async function HomePage() {
       <Navbar user={user} />
 
       <main className="flex-1">
-        {/* Minimalist, Airy #004958 Hero */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-[#004958]/[0.06] via-background to-background dark:from-[#004958]/25 py-16 md:py-24">
+        {/* Minimalist, Airy Obsidian & Indigo Hero */}
+        <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50/80 via-background to-background dark:from-indigo-950/30 py-16 md:py-24">
           <div className="container mx-auto px-4">
             <div className="mx-auto max-w-3xl text-center space-y-6">
               <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-[1.08]">
@@ -123,7 +123,7 @@ export default async function HomePage() {
                 <Button
                   type="submit"
                   size="lg"
-                  className="rounded-xl sm:rounded-full bg-[#004958] hover:bg-[#003945] text-white px-7"
+                  className="rounded-xl sm:rounded-full px-7 shadow-sm"
                 >
                   Search
                 </Button>
@@ -133,7 +133,7 @@ export default async function HomePage() {
               <div className="flex flex-wrap items-center justify-center gap-2 pt-3">
                 <Link
                   href="/services"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#004958] text-white px-4 py-1.5 text-xs font-medium shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 dark:bg-primary text-white px-4 py-1.5 text-xs font-medium shadow-xs"
                 >
                   All Services
                 </Link>
@@ -141,7 +141,7 @@ export default async function HomePage() {
                   <Link
                     key={cat.id}
                     href={`/categories/${cat.slug}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-[#004958] hover:text-[#004958] dark:hover:text-[#7ddce8] transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary transition-colors"
                   >
                     {categoryIcons[cat.slug] ?? <Sparkles className="h-3.5 w-3.5" />}
                     {cat.name}
@@ -161,7 +161,7 @@ export default async function HomePage() {
               </h2>
               <Link
                 href="/services"
-                className="inline-flex items-center gap-1 text-sm font-semibold text-[#004958] dark:text-[#7ddce8] hover:underline"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 Explore all <ArrowRight className="h-4 w-4" />
               </Link>
@@ -187,29 +187,29 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Simple, Clean #004958 Dual Action Strip */}
+        {/* Simple, Clean Obsidian & Indigo Dual Action Strip */}
         <section className="pb-16">
           <div className="container mx-auto px-4">
-            <div className="rounded-3xl bg-[#004958] px-8 py-10 md:px-12 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 px-8 py-10 md:px-12 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
               <div className="space-y-1.5 max-w-xl">
                 <h2 className="text-2xl font-bold tracking-tight">
                   Have a custom job or want to offer your services?
                 </h2>
-                <p className="text-sm text-teal-100/85">
+                <p className="text-sm text-slate-300">
                   Post a request to get quotes from verified pros, or join Crescent as a provider.
                 </p>
               </div>
               <div className="flex flex-wrap gap-3 shrink-0">
                 <Button
                   asChild
-                  className="rounded-full bg-white text-[#004958] hover:bg-teal-50 font-semibold px-6"
+                  className="rounded-full bg-white text-slate-900 hover:bg-slate-100 font-semibold px-6"
                 >
                   <Link href="/offers">Post a Request</Link>
                 </Button>
                 <Button
                   variant="outline"
                   asChild
-                  className="rounded-full border-white/30 bg-transparent text-white hover:bg-white/10 px-6"
+                  className="rounded-full border-white/25 bg-white/5 text-white hover:bg-white/15 px-6"
                 >
                   <Link href="/register?role=PROVIDER">Become a Pro</Link>
                 </Button>

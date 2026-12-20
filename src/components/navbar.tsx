@@ -66,7 +66,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
                 href={link.href}
                 className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
                   active
-                    ? "bg-[#004958] text-white shadow-xs"
+                    ? "bg-primary text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -85,7 +85,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
                 <Button variant="outline" className="relative h-9 gap-2 rounded-full pl-2 pr-3">
                   <Avatar className="h-6 w-6">
                     <AvatarImage src={user.avatarUrl || undefined} alt={user.name} />
-                    <AvatarFallback className="bg-[#004958] text-white text-[11px] font-semibold">
+                    <AvatarFallback className="bg-primary text-primary-foreground text-[11px] font-semibold">
                       {user.name.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
@@ -135,7 +135,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <Button variant="ghost" asChild className="rounded-full">
                 <Link href="/login">Login</Link>
               </Button>
-              <Button asChild className="rounded-full bg-[#004958] hover:bg-[#003945] text-white px-5">
+              <Button asChild className="rounded-full px-5 shadow-sm">
                 <Link href="/register">Sign Up</Link>
               </Button>
             </div>
