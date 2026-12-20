@@ -8,6 +8,8 @@ import { WalletPanel } from "./wallet-panel";
 import { MessagesPanel } from "./messages-panel";
 import { AdminPanel } from "./admin-panel";
 import { ProfilePanel } from "./profile-panel";
+import { NotificationsPanel } from "./notifications-panel";
+import { FavoritesPanel } from "./favorites-panel";
 import { Badge } from "@/components/ui/badge";
 
 interface DashboardUser {
@@ -58,6 +60,8 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
             <TabsTrigger value="wallet">Wallet &amp; Payouts</TabsTrigger>
           )}
           <TabsTrigger value="messages">Messages</TabsTrigger>
+          <TabsTrigger value="notifications">Notifications</TabsTrigger>
+          <TabsTrigger value="favorites">Favorites</TabsTrigger>
           <TabsTrigger value="profile">Profile &amp; Settings</TabsTrigger>
         </TabsList>
 
@@ -85,6 +89,14 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
 
         <TabsContent value="messages">
           <MessagesPanel currentUserId={user.id} />
+        </TabsContent>
+
+        <TabsContent value="notifications">
+          <NotificationsPanel />
+        </TabsContent>
+
+        <TabsContent value="favorites">
+          <FavoritesPanel />
         </TabsContent>
 
         <TabsContent value="profile">

@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+const contactSchema = z.object({
+  name: z.string().min(2, "Name is required").max(100),
+  email: z.string().email("Valid email is required"),
+  message: z.string().min(10, "Message must be at least 10 characters").max(2000),
+});
+
+export async function POST(request: Request) {
+  try {
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`contact:${ip}`, 5, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many submissions. Please wait." }, { status: 429 });
+    }
+
+    const body = await request.json();
+    const parsed = contactSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid contact form data" },
+        { status: 400 }
+      );
+    }
+
+    const key = `contact_inquiry_${Date.now()}`;
+    await prisma.platformSetting.create({
+      data: {
+        key,
+        value: {
+          ...parsed.data,
+          createdAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    return NextResponse.json({ ok: true }, { status: 201 });
+  } catch (error) {
+    console.error("POST /api/contact error:", error);
+    return NextResponse.json({ error: "Failed to submit inquiry" }, { status: 500 });
+  }
+}

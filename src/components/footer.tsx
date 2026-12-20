@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { Mail, Phone, MapPin } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { FooterNewsletter } from "@/components/footer-newsletter";
 
 export function Footer() {
   return (
     <footer className="border-t bg-muted/40 mt-auto">
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <div>
             <h3 className="font-semibold text-sm mb-4">Product</h3>
             <ul className="space-y-2.5 text-sm text-muted-foreground">
@@ -105,15 +104,7 @@ export function Footer() {
           <div className="space-y-4">
             <div className="rounded-xl border bg-card p-4 space-y-3 shadow-xs">
               <h4 className="font-semibold text-sm">SignUp For Subscription</h4>
-              <div className="flex gap-2">
-                <Input placeholder="Enter Email Address" className="h-9 text-xs" />
-                <Button
-                  size="sm"
-                  className="bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white shrink-0"
-                >
-                  Subscribe
-                </Button>
-              </div>
+              <FooterNewsletter />
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-semibold text-muted-foreground">Download Our App</span>

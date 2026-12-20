@@ -102,7 +102,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
           </DropdownMenu>
         </div>
 
-        <nav className="hidden md:flex items-center gap-1 lg:gap-2">
+        <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
           {navLinks.map((link) => {
             const active =
               link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
@@ -110,7 +110,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`relative px-3 py-2 text-sm font-medium transition-colors ${
+                className={`relative whitespace-nowrap px-2.5 xl:px-3 py-2 text-sm font-medium transition-colors ${
                   active
                     ? "text-[#FD2692]"
                     : "text-foreground/80 hover:text-[#FD2692]"
@@ -201,7 +201,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
 
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="md:hidden">
+              <Button variant="ghost" size="icon" className="lg:hidden">
                 <Menu className="h-5 w-5" />
                 <span className="sr-only">Open menu</span>
               </Button>

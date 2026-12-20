@@ -18,10 +18,29 @@ export default function ContactPage() {
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitted(true);
-    toast.success("Message received! Our support team will get back to you shortly.");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, message }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to send message");
+        return;
+      }
+      setSubmitted(true);
+      toast.success("Message received! Our support team will get back to you shortly.");
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -103,8 +122,8 @@ export default function ContactPage() {
                       onChange={(e) => setMessage(e.target.value)}
                     />
                   </div>
-                  <Button type="submit" className="w-full gap-2">
-                    <Send className="h-4 w-4" /> Send Message
+                  <Button type="submit" disabled={loading} className="w-full gap-2">
+                    <Send className="h-4 w-4" /> {loading ? "Sending..." : "Send Message"}
                   </Button>
                 </form>
               )}
