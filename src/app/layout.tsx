@@ -12,8 +12,8 @@ const archivo = Archivo({
 
 export const metadata: Metadata = {
   title: {
-    default: "TruelySell — On-Demand Service Marketplace",
-    template: "%s | TruelySell",
+    default: "Crescent — On-Demand Service Marketplace",
+    template: "%s | Crescent",
   },
   description:
     "Smartest service marketplace connecting verified professionals with customers who need them. Book home, auto, electrical, plumbing, and personal services online.",

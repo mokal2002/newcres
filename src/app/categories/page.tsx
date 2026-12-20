@@ -29,7 +29,7 @@ export default async function CategoriesPage() {
         <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight">Service Categories</h1>
           <p className="text-muted-foreground mt-1">
-            Explore all categories of professional services available on TruelySell
+            Explore all categories of professional services available on Crescent
           </p>
         </div>
 

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Footer } from "@/components/footer";
+import { BrandLogo } from "@/components/brand-logo";
 import { toast } from "sonner";
 
 export default function ContactPage() {
@@ -27,9 +28,7 @@ export default function ContactPage() {
     <div className="min-h-screen flex flex-col">
       <header className="border-b h-16 flex items-center px-4">
         <div className="container mx-auto flex items-center justify-between">
-          <Link href="/" className="font-bold text-xl">
-            Truely<span className="text-[#FD2692]">Sell</span>
-          </Link>
+          <BrandLogo />
           <Button variant="ghost" asChild>
             <Link href="/services">Browse Services</Link>
           </Button>
@@ -56,7 +55,7 @@ export default function ContactPage() {
               </div>
               <div className="flex items-center gap-3">
                 <Mail className="h-5 w-5 text-primary" />
-                <span>support@truelysell.com</span>
+                <span>support@crescent.com</span>
               </div>
             </div>
           </div>

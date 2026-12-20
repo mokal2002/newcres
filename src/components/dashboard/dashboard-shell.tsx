@@ -42,7 +42,7 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage your {user.role === "PROVIDER" ? "services, bookings, and wallet" : user.role === "ADMIN" ? "marketplace platform" : "bookings, messages, and profile"}
+            Manage your {user.role === "PROVIDER" ? "Crescent services, bookings, and wallet" : user.role === "ADMIN" ? "Crescent marketplace platform" : "Crescent bookings, messages, and profile"}
           </p>
         </div>
       </div>

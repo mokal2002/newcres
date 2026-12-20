@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BrandLogo } from "@/components/brand-logo";
 import { toast } from "sonner";
 
 export interface NavUser {
@@ -69,18 +70,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md">
       <div className="container mx-auto flex h-18 items-center justify-between px-4 gap-4">
         <div className="flex items-center gap-4">
-          <Link href="/" className="flex items-center shrink-0">
-            <img
-              src="/images/logo.svg"
-              alt="TruelySell"
-              className="h-8 w-auto dark:hidden"
-            />
-            <img
-              src="/images/logo-white.svg"
-              alt="TruelySell"
-              className="h-8 w-auto hidden dark:block"
-            />
-          </Link>
+          <BrandLogo className="shrink-0" />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -218,7 +208,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
             </SheetTrigger>
             <SheetContent side="right" className="w-72">
               <SheetTitle className="text-left font-bold text-lg mb-4">
-                Truely<span className="text-[#FD2692]">Sell</span>
+                Cres<span className="text-[#FD2692]">cent</span>
               </SheetTitle>
               <div className="flex flex-col gap-2">
                 {navLinks.map((link) => (

@@ -14,7 +14,7 @@ export default async function AboutPage() {
       <Navbar user={user} />
       <main className="flex-1 container mx-auto px-4 py-12 space-y-12">
         <div className="max-w-3xl mx-auto text-center space-y-4">
-          <h1 className="text-4xl font-bold tracking-tight">About TruelySell</h1>
+          <h1 className="text-4xl font-bold tracking-tight">About Crescent</h1>
           <p className="text-lg text-muted-foreground">
             We simplify service management by connecting customers with trusted local professionals
             quickly, transparently, and securely.

@@ -77,7 +77,7 @@ export default async function ProviderDetailPage({
                 )}
               </div>
               <p className="text-muted-foreground max-w-2xl">
-                {provider.bio || "Experienced service professional on TruelySell."}
+                {provider.bio || "Experienced service professional on Crescent."}
               </p>
               <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
                 {provider.city && (

@@ -106,7 +106,7 @@ export default async function HomePage() {
       <Navbar user={user} />
 
       <main className="flex-1">
-        {/* Hero Section matching TruelySell Demo Main */}
+        {/* Hero Section */}
         <section className="relative overflow-hidden border-b bg-gradient-to-br from-[#F5F3FF] via-background to-[#EFF6FF] dark:from-[#171224] dark:via-background dark:to-[#0f172a] pt-10 pb-0 md:pt-14">
           <div className="container mx-auto px-4">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -332,7 +332,7 @@ export default async function HomePage() {
           <div className="container mx-auto px-4">
             <div className="text-center max-w-xl mx-auto mb-12">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                How TruelySell Works
+                How Crescent Works
               </h2>
               <p className="text-muted-foreground mt-2 text-sm sm:text-base">
                 Book trusted professionals in three simple steps
@@ -431,7 +431,7 @@ export default async function HomePage() {
             <div className="rounded-3xl bg-gradient-to-r from-[#111827] via-[#1e293b] to-[#111827] p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
               <div className="space-y-2 max-w-xl">
                 <h2 className="text-2xl md:text-3xl font-bold">
-                  Grow Your Service Business with TruelySell
+                  Grow Your Service Business with Crescent
                 </h2>
                 <p className="text-slate-300 text-sm md:text-base">
                   List your services, manage staff schedules, accept online bookings, and get paid

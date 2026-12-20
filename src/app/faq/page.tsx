@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const FAQS = [
   {
-    q: "How do I book a service on TruelySell?",
+    q: "How do I book a service on Crescent?",
     a: "Browse our service categories or search by keyword and location, select a provider, pick your preferred date and time slot, and confirm your booking.",
   },
   {
@@ -16,7 +16,7 @@ const FAQS = [
   },
   {
     q: "How do providers get paid?",
-    a: "Providers earn net revenue (booking total minus the platform commission) in their TruelySell Wallet and can request payouts directly from their dashboard.",
+    a: "Providers earn net revenue (booking total minus the platform commission) in their Crescent Wallet and can request payouts directly from their dashboard.",
   },
   {
     q: "Can I cancel a booking?",

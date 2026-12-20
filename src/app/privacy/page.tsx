@@ -13,7 +13,7 @@ export default async function PrivacyPage() {
         <h1 className="text-3xl font-bold tracking-tight">Privacy Policy</h1>
         <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
           <p>
-            Your privacy is important to us. This Privacy Policy explains how TruelySell collects,
+            Your privacy is important to us. This Privacy Policy explains how Crescent collects,
             uses, and protects your personal information.
           </p>
           <h2 className="text-lg font-semibold text-foreground">1. Information We Collect</h2>

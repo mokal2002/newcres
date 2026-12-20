@@ -97,7 +97,7 @@ export function Footer() {
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-[#FD2692] shrink-0" />
-                <span>support@truelysell.com</span>
+                <span>support@crescent.com</span>
               </li>
             </ul>
           </div>
@@ -126,7 +126,7 @@ export function Footer() {
         </div>
 
         <div className="mt-10 border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-          <p>Copyright &copy; {new Date().getFullYear()} - All Rights Reserved TruelySell</p>
+          <p>Copyright &copy; {new Date().getFullYear()} - All Rights Reserved Crescent</p>
           <div className="flex items-center gap-4">
             <Link href="/terms" className="hover:text-foreground">
               Terms of Service

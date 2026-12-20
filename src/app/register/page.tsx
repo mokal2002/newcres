@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Loader2, Sparkles, User, Briefcase } from "lucide-react";
+import { Loader2, User, Briefcase } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -46,7 +47,7 @@ function RegisterForm() {
         toast.error(data.error || "Registration failed");
         return;
       }
-      toast.success("Account created! Welcome to TruelySell.");
+      toast.success("Account created! Welcome to Crescent.");
       router.push("/dashboard");
       router.refresh();
     } catch {
@@ -60,20 +61,13 @@ function RegisterForm() {
     <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <Link href="/" className="inline-flex items-center gap-2 font-bold text-2xl">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FD2692] to-[#0A67F2] text-white">
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <span>
-              Truely<span className="text-[#FD2692]">Sell</span>
-            </span>
-          </Link>
+          <BrandLogo className="justify-center text-2xl" />
         </div>
 
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle className="text-2xl">Create Account</CardTitle>
-            <CardDescription>Join TruelySell as a customer or service provider</CardDescription>
+            <CardDescription>Join Crescent as a customer or service provider</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">

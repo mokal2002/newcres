@@ -1,6 +1,6 @@
-# TruelySell Modern Marketplace
+# Crescent Modern Marketplace
 
-Production-ready Next.js App Router + PostgreSQL + Prisma + Tailwind CSS v4 + shadcn/ui migration of the **TruelySell** WordPress service marketplace.
+Production-ready Next.js App Router + PostgreSQL + Prisma + Tailwind CSS v4 + shadcn/ui service marketplace (**Crescent**).
 
 ## Tech Stack
 - **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Lucide Icons, Framer Motion, `next-themes`
