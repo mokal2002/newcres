@@ -80,32 +80,36 @@ export async function getSessionUser() {
   const payload = await verifySessionToken(token);
   if (!payload) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.sub },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-      avatarUrl: true,
-      role: true,
-      bio: true,
-      address: true,
-      city: true,
-      country: true,
-      businessName: true,
-      isVerifiedProvider: true,
-      isActive: true,
-      emailVerified: true,
-      payoutMethod: true,
-      createdAt: true,
-    },
-  });
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        avatarUrl: true,
+        role: true,
+        bio: true,
+        address: true,
+        city: true,
+        country: true,
+        businessName: true,
+        isVerifiedProvider: true,
+        isActive: true,
+        emailVerified: true,
+        payoutMethod: true,
+        createdAt: true,
+      },
+    });
 
-  if (!user || !user.isActive) return null;
-  return user;
+    if (!user || !user.isActive) return null;
+    return user;
+  } catch {
+    return null;
+  }
 }
 
 export async function requireAuth() {
