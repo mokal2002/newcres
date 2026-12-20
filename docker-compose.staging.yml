@@ -1,0 +1,38 @@
+services:
+  postgres-staging:
+    image: postgres:16-alpine
+    container_name: crescent-postgres-staging
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crescent_staging
+      POSTGRES_PASSWORD: crescent_staging_secret
+      POSTGRES_DB: crescent_staging
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crescent_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crescent-app-staging
+    restart: unless-stopped
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+    env_file:
+      - .env.staging
+    environment:
+      DATABASE_URL: postgresql://crescent_staging:crescent_staging_secret@postgres-staging:5432/crescent_staging?schema=public
+      NEXT_PUBLIC_APP_URL: http://localhost:3001
+    ports:
+      - "3001:3000"
+
+volumes:
+  postgres_staging_data:

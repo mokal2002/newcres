@@ -1,0 +1,8 @@
+node_modules
+.next
+.git
+backups
+test-results
+.env
+.env.staging
+tests

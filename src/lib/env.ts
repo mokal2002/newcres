@@ -1,15 +1,18 @@
+const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
+
 function requireEnv(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
-  if (!value) {
+  if (!value && !isBuildPhase) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
-  return value;
+  return value || "";
 }
 
 export const env = {
   NODE_ENV: process.env.NODE_ENV || "development",
   DATABASE_URL: requireEnv("DATABASE_URL"),
   AUTH_SECRET: (() => {
+    if (isBuildPhase) return "build-time-placeholder-secret-32-chars-min";
     const secret =
       process.env.AUTH_SECRET ||
       (process.env.NODE_ENV === "production"
