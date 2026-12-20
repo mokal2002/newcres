@@ -1,0 +1,192 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireAuth, AuthError } from "@/lib/auth";
+import { bookingCreateSchema } from "@/lib/validations";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+export async function GET(request: Request) {
+  try {
+    const user = await requireAuth();
+    const { searchParams } = new URL(request.url);
+    const scope = searchParams.get("scope") || (user.role === "ADMIN" ? "all" : "mine");
+    const status = searchParams.get("status");
+
+    const where: Record<string, unknown> = {};
+    if (status && status !== "ALL") {
+      where.status = status;
+    }
+
+    if (user.role === "ADMIN" && scope === "all") {
+      // Admin sees all platform bookings
+    } else if (user.role === "PROVIDER" || scope === "provider") {
+      where.providerId = user.id;
+    } else {
+      where.customerId = user.id;
+    }
+
+    const bookings = await prisma.booking.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      include: {
+        service: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            price: true,
+            gallery: true,
+            city: true,
+          },
+        },
+        customer: {
+          select: { id: true, name: true, email: true, phone: true, avatarUrl: true },
+        },
+        provider: {
+          select: {
+            id: true,
+            name: true,
+            businessName: true,
+            email: true,
+            phone: true,
+            avatarUrl: true,
+          },
+        },
+        staff: {
+          select: { id: true, name: true, role: true },
+        },
+        review: {
+          select: { id: true, rating: true },
+        },
+      },
+    });
+
+    return NextResponse.json({ bookings });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("GET /api/bookings error:", err);
+    return NextResponse.json({ error: "Failed to fetch bookings" }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const user = await requireAuth();
+    const rl = checkRateLimit(`booking:${user.id}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many booking requests" }, { status: 429 });
+    }
+
+    const body = await request.json();
+    const parsed = bookingCreateSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid booking details" },
+        { status: 400 }
+      );
+    }
+
+    const { serviceId, startDate, timeSlot, staffId, notes } = parsed.data;
+    const service = await prisma.service.findUnique({
+      where: { id: serviceId },
+      include: { provider: { select: { id: true, name: true } } },
+    });
+
+    if (!service || service.status !== "PUBLISHED") {
+      return NextResponse.json({ error: "Service is not available" }, { status: 404 });
+    }
+
+    if (service.providerId === user.id) {
+      return NextResponse.json(
+        { error: "You cannot book your own service." },
+        { status: 400 }
+      );
+    }
+
+    const parsedDate = new Date(startDate);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return NextResponse.json({ error: "Invalid booking date" }, { status: 400 });
+    }
+
+    // Check slot collision for the same service, date & timeSlot
+    const dayStart = new Date(parsedDate);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(parsedDate);
+    dayEnd.setHours(23, 59, 59, 999);
+
+    const conflict = await prisma.booking.findFirst({
+      where: {
+        serviceId,
+        timeSlot,
+        startDate: { gte: dayStart, lte: dayEnd },
+        status: { notIn: ["CANCELLED", "EXPIRED"] },
+      },
+    });
+
+    if (conflict) {
+      return NextResponse.json(
+        { error: "This time slot is already booked. Please choose another time." },
+        { status: 409 }
+      );
+    }
+
+    // Fetch platform commission rate
+    const commissionSetting = await prisma.platformSetting.findUnique({
+      where: { key: "commissionRate" },
+    });
+    const commissionRate = Number(
+      (commissionSetting?.value as { rate?: number } | null)?.rate ?? 10
+    );
+
+    const totalPrice = Number(service.price);
+    const platformFee = Number(((totalPrice * commissionRate) / 100).toFixed(2));
+    const providerEarnings = Number((totalPrice - platformFee).toFixed(2));
+
+    const initialStatus = service.instantBooking ? "PAY_TO_CONFIRM" : "PENDING";
+    const bookingNumber = `TS-${Date.now().toString().slice(-6)}-${Math.random()
+      .toString(36)
+      .substring(2, 5)
+      .toUpperCase()}`;
+
+    const booking = await prisma.booking.create({
+      data: {
+        bookingNumber,
+        serviceId: service.id,
+        customerId: user.id,
+        providerId: service.providerId,
+        staffId: staffId || null,
+        status: initialStatus,
+        paymentStatus: "UNPAID",
+        startDate: parsedDate,
+        endDate: new Date(parsedDate.getTime() + service.durationMinutes * 60 * 1000),
+        timeSlot,
+        totalPrice,
+        platformFee,
+        providerEarnings,
+        notes: notes?.trim() || null,
+      },
+      include: {
+        service: { select: { id: true, title: true, slug: true } },
+      },
+    });
+
+    await prisma.notification.create({
+      data: {
+        userId: service.providerId,
+        title: "New Booking Request",
+        body: `${user.name} requested ${service.title} on ${parsedDate.toDateString()} at ${timeSlot}.`,
+        type: "BOOKING",
+        link: "/dashboard?tab=bookings",
+      },
+    });
+
+    return NextResponse.json({ booking }, { status: 201 });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("POST /api/bookings error:", err);
+    return NextResponse.json({ error: "Failed to create booking" }, { status: 500 });
+  }
+}

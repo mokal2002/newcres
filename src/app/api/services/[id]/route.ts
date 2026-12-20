@@ -1,0 +1,133 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireAuth, AuthError } from "@/lib/auth";
+import { serviceCreateSchema } from "@/lib/validations";
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const service = await prisma.service.findFirst({
+      where: { OR: [{ id }, { slug: id }] },
+      include: {
+        category: true,
+        location: true,
+        provider: {
+          select: {
+            id: true,
+            name: true,
+            businessName: true,
+            avatarUrl: true,
+            bio: true,
+            city: true,
+            country: true,
+            isVerifiedProvider: true,
+            createdAt: true,
+            staffMembers: {
+              where: { isActive: true },
+              select: { id: true, name: true, role: true, avatarUrl: true },
+            },
+          },
+        },
+        reviews: {
+          where: { status: "APPROVED" },
+          orderBy: { createdAt: "desc" },
+          include: {
+            author: { select: { id: true, name: true, avatarUrl: true } },
+          },
+        },
+      },
+    });
+
+    if (!service) {
+      return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ service });
+  } catch (error) {
+    console.error("GET /api/services/[id] error:", error);
+    return NextResponse.json({ error: "Failed to load service" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await requireAuth();
+    const { id } = await params;
+
+    const existing = await prisma.service.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    }
+
+    if (existing.providerId !== user.id && user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const parsed = serviceCreateSchema.partial().safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid update payload" },
+        { status: 400 }
+      );
+    }
+
+    const adminFields =
+      user.role === "ADMIN"
+        ? {
+            ...(body.status ? { status: body.status } : {}),
+            ...(typeof body.featured === "boolean" ? { featured: body.featured } : {}),
+          }
+        : body.status && ["DRAFT", "PUBLISHED", "ARCHIVED"].includes(body.status)
+          ? { status: body.status }
+          : {};
+
+    const updated = await prisma.service.update({
+      where: { id },
+      data: {
+        ...parsed.data,
+        ...adminFields,
+      },
+    });
+
+    return NextResponse.json({ service: updated });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("PATCH /api/services/[id] error:", err);
+    return NextResponse.json({ error: "Failed to update service" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await requireAuth();
+    const { id } = await params;
+
+    const existing = await prisma.service.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    }
+    if (existing.providerId !== user.id && user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    await prisma.service.delete({ where: { id } });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Failed to delete service" }, { status: 500 });
+  }
+}

@@ -1,0 +1,198 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Calendar, Clock, Zap, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/format";
+import { toast } from "sonner";
+
+const TIME_SLOTS = [
+  "09:00 AM",
+  "10:30 AM",
+  "12:00 PM",
+  "02:00 PM",
+  "03:30 PM",
+  "05:00 PM",
+];
+
+export function BookingWidget({
+  serviceId,
+  price,
+  priceType,
+  instantBooking,
+  durationMinutes,
+  staffMembers,
+  isLoggedIn,
+}: {
+  serviceId: string;
+  price: number;
+  priceType: string;
+  instantBooking: boolean;
+  durationMinutes: number;
+  staffMembers: { id: string; name: string; role: string | null }[];
+  isLoggedIn: boolean;
+}) {
+  const router = useRouter();
+  const [date, setDate] = useState(() => {
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    return tomorrow.toISOString().split("T")[0];
+  });
+  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
+  const [staffId, setStaffId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleBook(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isLoggedIn) {
+      toast.error("Please sign in to book this service.");
+      router.push("/login");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceId,
+          startDate: date,
+          timeSlot,
+          staffId: staffId || undefined,
+          notes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not complete booking");
+        return;
+      }
+
+      toast.success(
+        instantBooking
+          ? `Booking ${data.booking.bookingNumber} created! Proceed to payment in your dashboard.`
+          : `Booking request ${data.booking.bookingNumber} sent to provider.`
+      );
+      router.push("/dashboard?tab=bookings");
+      router.refresh();
+    } catch {
+      toast.error("Network error while creating booking");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Card className="sticky top-24 shadow-lg border-primary/15">
+      <CardHeader className="pb-4 border-b">
+        <div className="flex items-baseline justify-between">
+          <div>
+            <span className="text-3xl font-bold">{formatCurrency(price)}</span>
+            {priceType === "HOURLY" && (
+              <span className="text-sm text-muted-foreground"> / hour</span>
+            )}
+          </div>
+          {instantBooking && (
+            <Badge className="bg-emerald-500 text-white gap-1">
+              <Zap className="h-3 w-3" /> Instant Book
+            </Badge>
+          )}
+        </div>
+        <CardTitle className="text-sm font-normal text-muted-foreground flex items-center gap-1.5 pt-1">
+          <Clock className="h-4 w-4" /> Estimated duration: {durationMinutes} mins
+        </CardTitle>
+      </CardHeader>
+
+      <CardContent className="pt-5">
+        <form onSubmit={handleBook} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="booking-date" className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5" /> Select Date
+            </Label>
+            <Input
+              id="booking-date"
+              type="date"
+              value={date}
+              min={new Date().toISOString().split("T")[0]}
+              onChange={(e) => setDate(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Select Time Slot</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {TIME_SLOTS.map((slot) => (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setTimeSlot(slot)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    timeSlot === slot
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "hover:bg-muted"
+                  }`}
+                >
+                  {slot}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {staffMembers.length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="staff-select">Preferred Staff (Optional)</Label>
+              <select
+                id="staff-select"
+                value={staffId}
+                onChange={(e) => setStaffId(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+              >
+                <option value="">Any available professional</option>
+                {staffMembers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.role ? `(${s.role})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="booking-notes">Notes for Provider</Label>
+            <Textarea
+              id="booking-notes"
+              rows={3}
+              placeholder="Describe any special requirements or access instructions..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+
+          <Button
+            type="submit"
+            disabled={loading}
+            className="w-full h-11 bg-gradient-to-r from-[#FD2692] to-[#FF3B50] text-white hover:opacity-95"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...
+              </>
+            ) : instantBooking ? (
+              "Book Instantly"
+            ) : (
+              "Request Booking"
+            )}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

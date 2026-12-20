@@ -1,0 +1,419 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  PROVIDER
+  ADMIN
+}
+
+enum ServiceStatus {
+  DRAFT
+  PENDING
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PriceType {
+  FIXED
+  HOURLY
+  STARTING_FROM
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  PAY_TO_CONFIRM
+  PAID
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  REJECTED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OfferStatus {
+  OPEN
+  BOOKED
+  CLOSED
+}
+
+enum QuoteStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  passwordHash        String
+  name                String
+  firstName           String?
+  lastName            String?
+  phone               String?
+  avatarUrl           String?
+  role                UserRole  @default(CUSTOMER)
+  bio                 String?   @db.Text
+  address             String?
+  city                String?
+  country             String?
+  businessName        String?
+  isVerifiedProvider  Boolean   @default(false)
+  verificationDocUrl  String?
+  isActive            Boolean   @default(true)
+  emailVerified       DateTime?
+  verificationToken   String?
+  resetToken          String?
+  resetTokenExpiry    DateTime?
+  payoutMethod        String?
+  payoutDetails       Json?
+  wpUserId            Int?      @unique
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  services            Service[]       @relation("ProviderServices")
+  staffMembers        StaffMember[]   @relation("ProviderStaff")
+  customerBookings    Booking[]       @relation("CustomerBookings")
+  providerBookings    Booking[]       @relation("ProviderBookings")
+  payments            Payment[]
+  commissions         Commission[]
+  payouts             Payout[]
+  reviews             Review[]        @relation("ReviewAuthor")
+  favorites           Favorite[]      @relation("UserFavorites")
+  favoritedBy         Favorite[]      @relation("ProviderFavorites")
+  customerConvos      Conversation[]  @relation("CustomerConversations")
+  providerConvos      Conversation[]  @relation("ProviderConversations")
+  sentMessages        Message[]
+  notifications       Notification[]
+  offers              ServiceOffer[]
+  offerQuotes         OfferQuote[]
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  description String?    @db.Text
+  icon        String?
+  imageUrl    String?
+  sortOrder   Int        @default(0)
+  isActive    Boolean    @default(true)
+  wpTermId    Int?       @unique
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  services    Service[]
+  offers      ServiceOffer[]
+}
+
+model Location {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  city      String?
+  state     String?
+  country   String?
+  wpTermId  Int?      @unique
+  createdAt DateTime  @default(now())
+
+  services  Service[]
+}
+
+model Service {
+  id               String        @id @default(cuid())
+  title            String
+  slug             String        @unique
+  description      String        @db.Text
+  shortDescription String?
+  price            Decimal       @db.Decimal(10, 2)
+  priceType        PriceType     @default(FIXED)
+  durationMinutes  Int           @default(60)
+  status           ServiceStatus @default(PUBLISHED)
+  instantBooking   Boolean       @default(false)
+  featured         Boolean       @default(false)
+  ratingAvg        Float         @default(0)
+  ratingCount      Int           @default(0)
+  address          String?
+  city             String?
+  country          String?
+  latitude         Float?
+  longitude        Float?
+  phone            String?
+  email            String?
+  videoUrl         String?
+  gallery          String[]      @default([])
+  includes         String[]      @default([])
+  openingHours     Json?
+  faqs             Json?
+  seoTitle         String?
+  seoDescription   String?
+  wpPostId         Int?          @unique
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  categoryId       String
+  category         Category      @relation(fields: [categoryId], references: [id])
+  locationId       String?
+  location         Location?     @relation(fields: [locationId], references: [id])
+  providerId       String
+  provider         User          @relation("ProviderServices", fields: [providerId], references: [id], onDelete: Cascade)
+
+  bookings         Booking[]
+  reviews          Review[]
+  favorites        Favorite[]
+  conversations    Conversation[]
+
+  @@index([categoryId])
+  @@index([providerId])
+  @@index([status])
+  @@index([city])
+}
+
+model StaffMember {
+  id         String    @id @default(cuid())
+  name       String
+  email      String?
+  phone      String?
+  role       String?
+  avatarUrl  String?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  providerId String
+  provider   User      @relation("ProviderStaff", fields: [providerId], references: [id], onDelete: Cascade)
+  bookings   Booking[]
+}
+
+model Booking {
+  id                    String        @id @default(cuid())
+  bookingNumber         String        @unique
+  status                BookingStatus @default(PENDING)
+  paymentStatus         PaymentStatus @default(UNPAID)
+  startDate             DateTime
+  endDate               DateTime?
+  timeSlot              String?
+  totalPrice            Decimal       @db.Decimal(10, 2)
+  platformFee           Decimal       @db.Decimal(10, 2) @default(0)
+  providerEarnings      Decimal       @db.Decimal(10, 2) @default(0)
+  notes                 String?       @db.Text
+  cancellationReason    String?       @db.Text
+  stripeSessionId       String?
+  stripePaymentIntentId String?
+  wpBookingId           Int?          @unique
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  serviceId             String
+  service               Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  customerId            String
+  customer              User          @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Cascade)
+  providerId            String
+  provider              User          @relation("ProviderBookings", fields: [providerId], references: [id], onDelete: Cascade)
+  staffId               String?
+  staff                 StaffMember?  @relation(fields: [staffId], references: [id])
+
+  payments              Payment[]
+  commission            Commission?
+  review                Review?
+
+  @@index([customerId])
+  @@index([providerId])
+  @@index([serviceId])
+  @@index([status])
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  amount     Decimal       @db.Decimal(10, 2)
+  currency   String        @default("GBP")
+  status     PaymentStatus @default(PENDING)
+  method     String        @default("STRIPE")
+  externalId String?
+  metadata   Json?
+  createdAt  DateTime      @default(now())
+
+  bookingId  String
+  booking    Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Commission {
+  id          String   @id @default(cuid())
+  grossAmount Decimal  @db.Decimal(10, 2)
+  rate        Decimal  @db.Decimal(5, 2)
+  feeAmount   Decimal  @db.Decimal(10, 2)
+  netAmount   Decimal  @db.Decimal(10, 2)
+  status      String   @default("UNPAID")
+  createdAt   DateTime @default(now())
+
+  providerId  String
+  provider    User     @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  bookingId   String   @unique
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  payoutId    String?
+  payout      Payout?  @relation(fields: [payoutId], references: [id])
+}
+
+model Payout {
+  id             String       @id @default(cuid())
+  amount         Decimal      @db.Decimal(10, 2)
+  currency       String       @default("GBP")
+  status         PayoutStatus @default(PENDING)
+  method         String       @default("BANK_TRANSFER")
+  accountDetails Json?
+  reference      String?
+  processedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  providerId     String
+  provider       User         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  commissions    Commission[]
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  rating    Int
+  title     String?
+  comment   String       @db.Text
+  reply     String?      @db.Text
+  repliedAt DateTime?
+  status    ReviewStatus @default(APPROVED)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  serviceId String
+  service   Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User         @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  bookingId String?      @unique
+  booking   Booking?     @relation(fields: [bookingId], references: [id])
+
+  @@index([serviceId])
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+
+  userId     String
+  user       User     @relation("UserFavorites", fields: [userId], references: [id], onDelete: Cascade)
+  serviceId  String?
+  service    Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  providerId String?
+  provider   User?    @relation("ProviderFavorites", fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, serviceId])
+  @@unique([userId, providerId])
+}
+
+model Conversation {
+  id            String    @id @default(cuid())
+  lastMessageAt DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  customerId    String
+  customer      User      @relation("CustomerConversations", fields: [customerId], references: [id], onDelete: Cascade)
+  providerId    String
+  provider      User      @relation("ProviderConversations", fields: [providerId], references: [id], onDelete: Cascade)
+  serviceId     String?
+  service       Service?  @relation(fields: [serviceId], references: [id])
+
+  messages      Message[]
+
+  @@unique([customerId, providerId, serviceId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  content        String       @db.Text
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  type      String   @default("INFO")
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model ServiceOffer {
+  id          String       @id @default(cuid())
+  title       String
+  description String       @db.Text
+  budget      Decimal?     @db.Decimal(10, 2)
+  location    String?
+  status      OfferStatus  @default(OPEN)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  customerId  String
+  customer    User         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category?    @relation(fields: [categoryId], references: [id])
+  quotes      OfferQuote[]
+}
+
+model OfferQuote {
+  id          String      @id @default(cuid())
+  quotedPrice Decimal     @db.Decimal(10, 2)
+  message     String      @db.Text
+  status      QuoteStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+
+  offerId     String
+  offer       ServiceOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  providerId  String
+  provider    User         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
