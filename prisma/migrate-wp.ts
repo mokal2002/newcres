@@ -74,10 +74,10 @@ export async function migrateWordPressDemo(demoDirName = "demo-main") {
     create: {
       email: "provider@truelysell.local",
       passwordHash: defaultPasswordHash,
-      name: "TruelySell Demo Provider",
-      firstName: "TruelySell",
+      name: "Crescent Demo Provider",
+      firstName: "Crescent",
       lastName: "Provider",
-      businessName: "TruelySell Verified Pros",
+      businessName: "Crescent Verified Pros",
       role: "PROVIDER",
       city: "Los Angeles",
       country: "United States",
