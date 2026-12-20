@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sendEmail } from "@/lib/email";
 
 const contactSchema = z.object({
   name: z.string().min(2, "Name is required").max(100),
@@ -36,6 +37,13 @@ export async function POST(request: Request) {
         },
       },
     });
+
+    void sendEmail({
+      to: parsed.data.email,
+      subject: "We received your Crescent inquiry",
+      title: "Support Request Received",
+      bodyHtml: `<p>Hi ${parsed.data.name}, thank you for contacting Crescent Support. We will reply shortly.</p>`,
+    }).catch(() => {});
 
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {

@@ -34,7 +34,7 @@ interface WalletData {
   }[];
 }
 
-export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "ADMIN" }) {
+export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" }) {
   const [data, setData] = useState<WalletData | null>(null);
   const [requesting, setRequesting] = useState(false);
 

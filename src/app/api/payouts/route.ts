@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, requireRole, AuthError } from "@/lib/auth";
 import { payoutRequestSchema } from "@/lib/validations";
+import { sendEmail } from "@/lib/email";
+import { env } from "@/lib/env";
 
 export async function GET(request: Request) {
   try {
@@ -131,6 +133,7 @@ export async function PATCH(request: Request) {
         reference: reference || undefined,
         processedAt: new Date(),
       },
+      include: { provider: { select: { email: true, name: true } } },
     });
 
     if (status === "PAID") {
@@ -138,6 +141,13 @@ export async function PATCH(request: Request) {
         where: { payoutId },
         data: { status: "PAID" },
       });
+      void sendEmail({
+        to: payout.provider.email,
+        subject: "Payout Processed — Crescent",
+        title: "Payout Disbursed",
+        bodyHtml: `<p>Hi ${payout.provider.name}, your payout of <strong>£${Number(payout.amount).toFixed(2)}</strong> has been marked as PAID.</p>`,
+        cta: { label: "View Wallet", url: `${env.APP_URL}/dashboard?tab=wallet` },
+      }).catch(() => {});
     } else if (status === "REJECTED") {
       await prisma.commission.updateMany({
         where: { payoutId },

@@ -23,7 +23,7 @@ interface DashboardUser {
   city: string | null;
   country: string | null;
   businessName: string | null;
-  role: "CUSTOMER" | "PROVIDER" | "ADMIN";
+  role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN";
 }
 
 export function DashboardShell({ user }: { user: DashboardUser }) {

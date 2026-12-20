@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { registerSchema } from "@/lib/validations";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sendEmail } from "@/lib/email";
+import { env } from "@/lib/env";
 
 export async function POST(request: Request) {
   try {
@@ -70,6 +72,14 @@ export async function POST(request: Request) {
       role: user.role,
       name: user.name,
     });
+
+    void sendEmail({
+      to: user.email,
+      subject: "Welcome to Crescent — Verify Your Account",
+      title: `Welcome to Crescent, ${user.name}!`,
+      bodyHtml: `<p>Your ${role.toLowerCase()} account is ready. You can verify and manage your profile in your dashboard.</p>`,
+      cta: { label: "Open Dashboard", url: `${env.APP_URL}/dashboard` },
+    }).catch(() => {});
 
     return NextResponse.json({ user }, { status: 201 });
   } catch (error) {

@@ -2,14 +2,14 @@ import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
+import { env } from "./env";
 import type { UserRole } from "@prisma/client";
 
 const SESSION_COOKIE = "truelysell_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 function getJwtSecret(): Uint8Array {
-  const secret = process.env.AUTH_SECRET || "dev-truelysell-local-secret-key-32-chars-min";
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(env.AUTH_SECRET);
 }
 
 export async function hashPassword(password: string): Promise<string> {

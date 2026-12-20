@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth, AuthError } from "@/lib/auth";
 import { bookingCreateSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { sendEmail } from "@/lib/email";
+import { env } from "@/lib/env";
 
 export async function GET(request: Request) {
   try {
@@ -18,6 +20,12 @@ export async function GET(request: Request) {
 
     if (user.role === "ADMIN" && scope === "all") {
       // Admin sees all platform bookings
+    } else if (user.role === "STAFF") {
+      const staffRecord = await prisma.staffMember.findFirst({
+        where: { userId: user.id },
+        select: { id: true },
+      });
+      where.staffId = staffRecord?.id ?? "__none__";
     } else if (user.role === "PROVIDER" || scope === "provider") {
       where.providerId = user.id;
     } else {
@@ -90,7 +98,7 @@ export async function POST(request: Request) {
     const { serviceId, startDate, timeSlot, staffId, notes } = parsed.data;
     const service = await prisma.service.findUnique({
       where: { id: serviceId },
-      include: { provider: { select: { id: true, name: true } } },
+      include: { provider: { select: { id: true, name: true, email: true } } },
     });
 
     if (!service || service.status !== "PUBLISHED") {
@@ -180,6 +188,22 @@ export async function POST(request: Request) {
         link: "/dashboard?tab=bookings",
       },
     });
+
+    void sendEmail({
+      to: user.email,
+      subject: `Booking Request Received — ${bookingNumber}`,
+      title: "Booking Confirmation",
+      bodyHtml: `<p>Your booking for <strong>${service.title}</strong> on ${parsedDate.toDateString()} at ${timeSlot} has been created (${initialStatus}).</p>`,
+      cta: { label: "View Booking", url: `${env.APP_URL}/dashboard?tab=bookings` },
+    }).catch(() => {});
+
+    void sendEmail({
+      to: service.provider.email,
+      subject: `New Booking Request — ${bookingNumber}`,
+      title: "New Booking Received",
+      bodyHtml: `<p>${user.name} booked <strong>${service.title}</strong> for ${parsedDate.toDateString()} at ${timeSlot}.</p>`,
+      cta: { label: "Manage Bookings", url: `${env.APP_URL}/dashboard?tab=bookings` },
+    }).catch(() => {});
 
     return NextResponse.json({ booking }, { status: 201 });
   } catch (err) {

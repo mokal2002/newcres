@@ -4,6 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sendEmail } from "@/lib/email";
+import { env } from "@/lib/env";
 
 const forgotSchema = z.object({
   email: z.string().email(),
@@ -33,10 +35,14 @@ export async function POST(request: Request) {
         where: { id: user.id },
         data: { resetToken, resetTokenExpiry },
       });
-      // In production, send email via SMTP; in dev, log reset link
-      console.info(
-        `[Password Reset] ${email}: ${process.env.NEXT_PUBLIC_APP_URL}/reset-password?token=${resetToken}`
-      );
+      const resetUrl = `${env.APP_URL}/reset-password?token=${resetToken}`;
+      void sendEmail({
+        to: email,
+        subject: "Reset your Crescent password",
+        title: "Password Reset Request",
+        bodyHtml: `<p>Click the button below to reset your Crescent account password. This link expires in 1 hour.</p>`,
+        cta: { label: "Reset Password", url: resetUrl },
+      }).catch(() => {});
     }
 
     return NextResponse.json({

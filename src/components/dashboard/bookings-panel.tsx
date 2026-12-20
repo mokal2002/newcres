@@ -48,7 +48,7 @@ const statusColors: Record<string, string> = {
   CANCELLED: "bg-destructive/15 text-destructive",
 };
 
-export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "ADMIN" }) {
+export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" }) {
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [reviewTarget, setReviewTarget] = useState<BookingItem | null>(null);

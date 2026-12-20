@@ -28,6 +28,13 @@ export async function POST(request: Request) {
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
+    if (!stripeKey && process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { error: "Live payment gateway is not configured." },
+        { status: 503 }
+      );
+    }
+
     if (stripeKey) {
       const stripe = new Stripe(stripeKey);
       const session = await stripe.checkout.sessions.create({

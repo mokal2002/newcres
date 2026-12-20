@@ -10,6 +10,7 @@ datasource db {
 enum UserRole {
   CUSTOMER
   PROVIDER
+  STAFF
   ADMIN
 }
 
@@ -95,6 +96,7 @@ model User {
   resetTokenExpiry    DateTime?
   payoutMethod        String?
   payoutDetails       Json?
+  employerId          String?
   wpUserId            Int?      @unique
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
@@ -204,6 +206,7 @@ model StaffMember {
   phone      String?
   role       String?
   avatarUrl  String?
+  userId     String?
   isActive   Boolean   @default(true)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

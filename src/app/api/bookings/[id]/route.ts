@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, AuthError } from "@/lib/auth";
 import { bookingStatusSchema } from "@/lib/validations";
+import { sendEmail } from "@/lib/email";
+import { env } from "@/lib/env";
 
 export async function PATCH(
   request: Request,
@@ -22,7 +24,10 @@ export async function PATCH(
 
     const booking = await prisma.booking.findUnique({
       where: { id },
-      include: { service: { select: { title: true } } },
+      include: {
+        service: { select: { title: true } },
+        customer: { select: { email: true, name: true } },
+      },
     });
 
     if (!booking) {
@@ -32,12 +37,28 @@ export async function PATCH(
     const isCustomer = booking.customerId === user.id;
     const isProvider = booking.providerId === user.id;
     const isAdmin = user.role === "ADMIN";
+    const isAssignedStaff =
+      user.role === "STAFF" &&
+      booking.staffId !== null &&
+      Boolean(
+        await prisma.staffMember.findFirst({
+          where: { id: booking.staffId, userId: user.id },
+          select: { id: true },
+        })
+      );
 
-    if (!isCustomer && !isProvider && !isAdmin) {
+    if (!isCustomer && !isProvider && !isAdmin && !isAssignedStaff) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const nextStatus = parsed.data.status;
+
+    if (isAssignedStaff && !isProvider && !isAdmin && !["IN_PROGRESS", "COMPLETED"].includes(nextStatus)) {
+      return NextResponse.json(
+        { error: "Staff can only update assigned bookings to IN_PROGRESS or COMPLETED." },
+        { status: 403 }
+      );
+    }
 
     // Role checks for transitions
     if (isCustomer && !isProvider && !isAdmin && nextStatus !== "CANCELLED") {
@@ -91,6 +112,14 @@ export async function PATCH(
         link: "/dashboard?tab=bookings",
       },
     });
+
+    void sendEmail({
+      to: booking.customer.email,
+      subject: `Booking Update (${nextStatus}) — ${booking.bookingNumber}`,
+      title: "Booking Status Updated",
+      bodyHtml: `<p>Hi ${booking.customer.name}, your booking <strong>${booking.bookingNumber}</strong> (${booking.service.title}) is now <strong>${nextStatus.replaceAll("_", " ")}</strong>.</p>`,
+      cta: { label: "View Booking", url: `${env.APP_URL}/dashboard?tab=bookings` },
+    }).catch(() => {});
 
     return NextResponse.json({ booking: updated });
   } catch (err) {
