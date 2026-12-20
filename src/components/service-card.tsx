@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Heart, MapPin, Star, Zap, CheckCircle2, ArrowRight } from "lucide-react";
+import { Heart, MapPin, Star, Zap, CheckCircle2, ArrowUpRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatCurrency } from "@/lib/format";
 import { toast } from "sonner";
 
@@ -78,7 +79,7 @@ export function ServiceCard({
   }
 
   return (
-    <Card className="group overflow-hidden rounded-2xl border bg-card transition-all duration-200 hover:shadow-lg flex flex-col">
+    <Card className="group overflow-hidden rounded-2xl border bg-card transition-all duration-200 hover:-translate-y-1 hover:shadow-xl flex flex-col">
       <Link
         href={`/services/${service.slug}`}
         className="relative block aspect-[16/10] overflow-hidden bg-muted"
@@ -88,9 +89,10 @@ export function ServiceCard({
           alt={service.title}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
 
         <div className="absolute left-3 top-3 flex items-center gap-1.5">
-          <Badge className="bg-white/95 text-[#002229] border-0 text-[11px] font-semibold">
+          <Badge className="bg-background/90 text-foreground backdrop-blur-md border-0 text-[11px] font-medium">
             {service.category.name}
           </Badge>
           {service.instantBooking && (
@@ -105,52 +107,60 @@ export function ServiceCard({
           type="button"
           onClick={toggleFavorite}
           aria-label="Toggle favorite"
-          className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 transition-colors hover:text-rose-600"
+          className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-background/90 backdrop-blur-md text-muted-foreground transition-colors hover:text-rose-500"
         >
           <Heart className={`h-4 w-4 ${favorited ? "fill-rose-500 text-rose-500" : ""}`} />
         </button>
+
+        <div className="absolute left-3 bottom-3 rounded-lg bg-[#002b34]/90 backdrop-blur-md px-2.5 py-1 text-white text-sm font-bold">
+          {formatCurrency(service.price)}
+          {service.priceType === "HOURLY" && (
+            <span className="text-[11px] font-normal text-slate-300"> /hr</span>
+          )}
+        </div>
       </Link>
 
-      <CardContent className="p-4 flex-1 flex flex-col gap-2">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span className="flex items-center gap-1 truncate font-medium text-foreground/80">
-            {service.provider.businessName || service.provider.name}
+      <CardContent className="p-4 flex-1 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1.5 truncate">
+            <Avatar className="h-5 w-5">
+              <AvatarImage src={service.provider.avatarUrl || "/images/avatar-50.jpg"} />
+              <AvatarFallback className="text-[10px]">
+                {service.provider.name.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <span className="truncate font-medium text-foreground/80">
+              {service.provider.businessName || service.provider.name}
+            </span>
             {service.provider.isVerifiedProvider && (
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#004958] dark:text-[#1491a8] shrink-0" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
             )}
-          </span>
-          <span className="flex items-center gap-1 font-semibold text-foreground shrink-0">
-            <Star className="h-3.5 w-3.5 fill-foreground text-foreground" />
-            {service.ratingAvg > 0 ? service.ratingAvg.toFixed(1) : "4.9"}
-          </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+            <span className="font-semibold text-foreground">
+              {service.ratingAvg > 0 ? service.ratingAvg.toFixed(1) : "4.9"}
+            </span>
+          </div>
         </div>
 
         <Link
           href={`/services/${service.slug}`}
-          className="font-bold text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors"
+          className="font-semibold text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors"
         >
           {service.title}
         </Link>
 
-        {service.city && (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{service.city}</span>
-          </div>
-        )}
-
-        <div className="mt-auto pt-3 border-t flex items-center justify-between">
-          <div>
-            <span className="text-lg font-bold">{formatCurrency(service.price)}</span>
-            {service.priceType === "HOURLY" && (
-              <span className="text-xs text-muted-foreground"> /hr</span>
-            )}
-          </div>
+        <div className="mt-auto pt-2 border-t flex items-center justify-between text-xs text-muted-foreground">
+          <span className="flex items-center gap-1 truncate">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="truncate">{service.city || "Local & Remote"}</span>
+          </span>
           <Link
             href={`/services/${service.slug}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#004958] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#003945] transition-colors"
+            className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline shrink-0"
           >
-            Book <ArrowRight className="h-3.5 w-3.5" />
+            Book <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       </CardContent>
