@@ -119,7 +119,7 @@ export default async function HomePage() {
 
       <main className="flex-1">
         {/* Centered Modern Editorial Hero */}
-        <section className="relative overflow-hidden border-b bg-gradient-to-b from-emerald-50/70 via-background to-background dark:from-emerald-950/20 dark:via-background dark:to-background py-16 md:py-24">
+        <section className="relative overflow-hidden border-b bg-gradient-to-b from-[#004958]/10 via-background to-background dark:from-[#004958]/30 dark:via-background dark:to-background py-16 md:py-24">
           <div className="container mx-auto px-4">
             <div className="mx-auto max-w-3xl text-center space-y-6">
               <Badge
@@ -323,15 +323,15 @@ export default async function HomePage() {
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-slate-900 text-white p-8 md:p-10 flex flex-col justify-between gap-6">
+              <div className="rounded-3xl bg-[#004958] text-white p-8 md:p-10 flex flex-col justify-between gap-6 shadow-lg">
                 <div className="space-y-3">
-                  <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 rounded-full">
+                  <Badge className="bg-white/15 text-white border-white/25 rounded-full">
                     For Service Providers
                   </Badge>
                   <h2 className="text-2xl font-bold tracking-tight">
                     Run your entire service business on Crescent.
                   </h2>
-                  <p className="text-sm text-slate-300 leading-relaxed">
+                  <p className="text-sm text-teal-100/90 leading-relaxed">
                     Publish services, assign jobs to your staff team, track earnings in your
                     wallet, and request payouts from one dashboard.
                   </p>
@@ -339,7 +339,7 @@ export default async function HomePage() {
                 <div>
                   <Button
                     asChild
-                    className="rounded-full px-6 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold"
+                    className="rounded-full px-6 bg-white hover:bg-teal-50 text-[#004958] font-semibold"
                   >
                     <Link href="/register?role=PROVIDER">Join as a Provider</Link>
                   </Button>

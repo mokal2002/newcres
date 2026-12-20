@@ -96,7 +96,7 @@ export function ServiceCard({
             {service.category.name}
           </Badge>
           {service.instantBooking && (
-            <Badge className="bg-emerald-600 text-white border-0 text-[11px] gap-1">
+            <Badge className="bg-[#004958] text-white border-0 text-[11px] gap-1">
               <Zap className="h-3 w-3" />
               Instant
             </Badge>
@@ -112,7 +112,7 @@ export function ServiceCard({
           <Heart className={`h-4 w-4 ${favorited ? "fill-rose-500 text-rose-500" : ""}`} />
         </button>
 
-        <div className="absolute left-3 bottom-3 rounded-lg bg-slate-950/85 backdrop-blur-md px-2.5 py-1 text-white text-sm font-bold">
+        <div className="absolute left-3 bottom-3 rounded-lg bg-[#002b34]/90 backdrop-blur-md px-2.5 py-1 text-white text-sm font-bold">
           {formatCurrency(service.price)}
           {service.priceType === "HOURLY" && (
             <span className="text-[11px] font-normal text-slate-300"> /hr</span>
