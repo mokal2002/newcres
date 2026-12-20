@@ -43,12 +43,7 @@ export function FooterNewsletter() {
         onChange={(e) => setEmail(e.target.value)}
         className="h-9 text-xs min-w-0"
       />
-      <Button
-        type="submit"
-        size="sm"
-        disabled={loading}
-        className="bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white shrink-0"
-      >
+      <Button type="submit" size="sm" disabled={loading} className="shrink-0">
         {loading ? "..." : "Subscribe"}
       </Button>
     </form>

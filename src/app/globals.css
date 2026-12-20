@@ -3,48 +3,48 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #111827;
+  --background: #fafafa;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #111827;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #111827;
-  --primary: #fd2692;
+  --popover-foreground: #0f172a;
+  --primary: #059669;
   --primary-foreground: #ffffff;
-  --secondary: #f3f4f6;
-  --secondary-foreground: #111827;
-  --muted: #f3f4f6;
-  --muted-foreground: #6b7280;
-  --accent: #fdf2f8;
-  --accent-foreground: #9d174d;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #ecfdf5;
+  --accent-foreground: #065f46;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #e5e7eb;
-  --input: #e5e7eb;
-  --ring: #fd2692;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #059669;
   --radius: 0.75rem;
 }
 
 .dark {
   --background: #09090b;
-  --foreground: #f9fafb;
-  --card: #111115;
-  --card-foreground: #f9fafb;
-  --popover: #111115;
-  --popover-foreground: #f9fafb;
-  --primary: #fd2692;
-  --primary-foreground: #ffffff;
-  --secondary: #1f2937;
-  --secondary-foreground: #f9fafb;
+  --foreground: #f8fafc;
+  --card: #111114;
+  --card-foreground: #f8fafc;
+  --popover: #111114;
+  --popover-foreground: #f8fafc;
+  --primary: #10b981;
+  --primary-foreground: #052e16;
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
   --muted: #18181b;
-  --muted-foreground: #9ca3af;
-  --accent: #271522;
-  --accent-foreground: #f472b6;
+  --muted-foreground: #94a3b8;
+  --accent: #064e3b;
+  --accent-foreground: #6ee7b7;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --border: #27272a;
   --input: #27272a;
-  --ring: #fd2692;
+  --ring: #10b981;
 }
 
 @theme inline {
@@ -63,7 +63,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-foreground: #ffffff;
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

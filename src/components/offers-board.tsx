@@ -132,7 +132,7 @@ export function OffersBoard({
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button className="gap-1.5 bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white">
+            <Button className="gap-1.5 rounded-full">
               <Plus className="h-4 w-4" /> Post a Request
             </Button>
           </DialogTrigger>

@@ -9,9 +9,7 @@ import {
   LayoutDashboard,
   User as UserIcon,
   Briefcase,
-  LayoutGrid,
-  ChevronDown,
-  Lock,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -37,21 +35,12 @@ export interface NavUser {
 }
 
 const navLinks = [
-  { href: "/", label: "Home" },
-  { href: "/services", label: "Services" },
-  { href: "/providers", label: "Providers" },
+  { href: "/services", label: "Explore" },
+  { href: "/categories", label: "Categories" },
+  { href: "/providers", label: "Professionals" },
   { href: "/offers", label: "Requests" },
-  { href: "/about", label: "About Us" },
-  { href: "/contact", label: "Contact Us" },
-];
-
-const quickCategories = [
-  { slug: "appliance", name: "Appliance" },
-  { slug: "car-wash", name: "Car Wash" },
-  { slug: "carpentry", name: "Carpentry" },
-  { slug: "cleaning", name: "Cleaning" },
-  { slug: "electrical", name: "Electrical" },
-  { slug: "plumbing", name: "Plumbing" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export function Navbar({ user }: { user: NavUser | null }) {
@@ -67,74 +56,53 @@ export function Navbar({ user }: { user: NavUser | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md">
-      <div className="container mx-auto flex h-18 items-center justify-between px-4 gap-4">
-        <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl">
+      <div className="container mx-auto flex h-16 items-center justify-between px-4 gap-4">
+        <div className="flex items-center gap-8">
           <BrandLogo className="shrink-0" />
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="hidden xl:inline-flex items-center gap-1.5 rounded-lg bg-muted/80 hover:bg-muted text-xs font-medium px-3 h-9"
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                Categories
-                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-48">
-              {quickCategories.map((cat) => (
-                <DropdownMenuItem key={cat.slug} asChild>
-                  <Link href={`/categories/${cat.slug}`} className="cursor-pointer">
-                    {cat.name}
-                  </Link>
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/categories" className="cursor-pointer font-medium text-primary">
-                  View All Categories
+          <nav className="hidden lg:flex items-center gap-1">
+            {navLinks.map((link) => {
+              const active = pathname.startsWith(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                    active
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                  }`}
+                >
+                  {link.label}
                 </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
-          {navLinks.map((link) => {
-            const active =
-              link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`relative whitespace-nowrap px-2.5 xl:px-3 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? "text-[#FD2692]"
-                    : "text-foreground/80 hover:text-[#FD2692]"
-                }`}
-              >
-                {link.label}
-                {active && (
-                  <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-[#FD2692]" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="hidden xl:inline-flex items-center gap-2 rounded-full text-xs text-muted-foreground h-8 px-3"
+          >
+            <Link href="/services">
+              <Search className="h-3.5 w-3.5" />
+              Find a service...
+            </Link>
+          </Button>
+
           <ThemeToggle />
 
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-9 gap-2 rounded-full pl-2 pr-3">
-                  <Avatar className="h-7 w-7">
+                <Button variant="outline" className="relative h-9 gap-2 rounded-full pl-2 pr-3">
+                  <Avatar className="h-6 w-6">
                     <AvatarImage src={user.avatarUrl || undefined} alt={user.name} />
-                    <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                    <AvatarFallback className="bg-primary/15 text-primary text-[11px] font-semibold">
                       {user.name.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
@@ -181,20 +149,11 @@ export function Navbar({ user }: { user: NavUser | null }) {
             </DropdownMenu>
           ) : (
             <div className="hidden sm:flex items-center gap-2">
-              <Button variant="secondary" asChild className="gap-1.5 rounded-lg bg-muted hover:bg-muted/80">
-                <Link href="/login">
-                  <Lock className="h-3.5 w-3.5" />
-                  Sign In
-                </Link>
+              <Button variant="ghost" asChild className="rounded-full">
+                <Link href="/login">Sign In</Link>
               </Button>
-              <Button
-                asChild
-                className="gap-1.5 rounded-lg bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white hover:opacity-95 shadow-sm"
-              >
-                <Link href="/register">
-                  <UserIcon className="h-3.5 w-3.5" />
-                  Join Us
-                </Link>
+              <Button asChild className="rounded-full px-5">
+                <Link href="/register">Get Started</Link>
               </Button>
             </div>
           )}
@@ -208,7 +167,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
             </SheetTrigger>
             <SheetContent side="right" className="w-72">
               <SheetTitle className="text-left font-bold text-lg mb-4">
-                Cres<span className="text-[#FD2692]">cent</span>
+                Crescent<span className="text-primary">.</span>
               </SheetTitle>
               <div className="flex flex-col gap-2">
                 {navLinks.map((link) => (
@@ -227,7 +186,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
                       <Link href="/login">Sign In</Link>
                     </Button>
                     <Button asChild onClick={() => setOpen(false)}>
-                      <Link href="/register">Join Us</Link>
+                      <Link href="/register">Get Started</Link>
                     </Button>
                   </div>
                 )}

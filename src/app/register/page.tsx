@@ -163,11 +163,7 @@ function RegisterForm() {
                 />
               </div>
 
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-gradient-to-r from-[#FD2692] to-[#FF3B50] text-white"
-              >
+              <Button type="submit" disabled={loading} className="w-full">
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Create {role === "PROVIDER" ? "Provider" : "Customer"} Account
               </Button>

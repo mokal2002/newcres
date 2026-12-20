@@ -1,124 +1,99 @@
 import Link from "next/link";
 import { Mail, Phone, MapPin } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 import { FooterNewsletter } from "@/components/footer-newsletter";
 
 export function Footer() {
   return (
-    <footer className="border-t bg-muted/40 mt-auto">
-      <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+    <footer className="border-t bg-card mt-auto">
+      <div className="container mx-auto px-4 py-14">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-4">
+            <BrandLogo />
+            <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
+              Modern service commerce platform connecting verified specialists with clients for
+              transparent booking, messaging, and payouts.
+            </p>
+            <div className="space-y-2 text-xs text-muted-foreground pt-1">
+              <div className="flex items-center gap-2">
+                <Mail className="h-3.5 w-3.5 text-primary" />
+                <span>support@crescent.com</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Phone className="h-3.5 w-3.5 text-primary" />
+                <span>(888) 888-8888</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <MapPin className="h-3.5 w-3.5 text-primary" />
+                <span>367 Hillcrest Lane, Irvine, CA</span>
+              </div>
+            </div>
+          </div>
+
           <div>
-            <h3 className="font-semibold text-sm mb-4">Product</h3>
+            <h3 className="font-semibold text-sm mb-4">Marketplace</h3>
             <ul className="space-y-2.5 text-sm text-muted-foreground">
               <li>
-                <Link href="/about" className="hover:text-[#FD2692] transition-colors">
-                  About Us
+                <Link href="/services" className="hover:text-foreground transition-colors">
+                  Explore Services
                 </Link>
               </li>
               <li>
-                <Link href="/services" className="hover:text-[#FD2692] transition-colors">
-                  Browse Services
+                <Link href="/categories" className="hover:text-foreground transition-colors">
+                  All Categories
                 </Link>
               </li>
               <li>
-                <Link href="/categories" className="hover:text-[#FD2692] transition-colors">
-                  Categories
+                <Link href="/providers" className="hover:text-foreground transition-colors">
+                  Verified Professionals
                 </Link>
               </li>
               <li>
-                <Link href="/providers" className="hover:text-[#FD2692] transition-colors">
-                  Providers
+                <Link href="/offers" className="hover:text-foreground transition-colors">
+                  Custom Requests
                 </Link>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="font-semibold text-sm mb-4">Support</h3>
+            <h3 className="font-semibold text-sm mb-4">Company</h3>
             <ul className="space-y-2.5 text-sm text-muted-foreground">
               <li>
-                <Link href="/faq" className="hover:text-[#FD2692] transition-colors">
+                <Link href="/about" className="hover:text-foreground transition-colors">
+                  About Crescent
+                </Link>
+              </li>
+              <li>
+                <Link href="/faq" className="hover:text-foreground transition-colors">
                   FAQ
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="hover:text-[#FD2692] transition-colors">
-                  Contact Us
+                <Link href="/contact" className="hover:text-foreground transition-colors">
+                  Contact Support
                 </Link>
               </li>
               <li>
-                <Link href="/terms" className="hover:text-[#FD2692] transition-colors">
-                  Terms &amp; Conditions
-                </Link>
-              </li>
-              <li>
-                <Link href="/privacy" className="hover:text-[#FD2692] transition-colors">
-                  Privacy Policy
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="font-semibold text-sm mb-4">For Provider</h3>
-            <ul className="space-y-2.5 text-sm text-muted-foreground">
-              <li>
-                <Link
-                  href="/register?role=PROVIDER"
-                  className="hover:text-[#FD2692] transition-colors"
-                >
+                <Link href="/register?role=PROVIDER" className="hover:text-foreground transition-colors">
                   Become a Provider
                 </Link>
               </li>
-              <li>
-                <Link href="/dashboard" className="hover:text-[#FD2692] transition-colors">
-                  Provider Dashboard
-                </Link>
-              </li>
-              <li>
-                <Link href="/login" className="hover:text-[#FD2692] transition-colors">
-                  Provider Sign In
-                </Link>
-              </li>
             </ul>
           </div>
 
-          <div>
-            <h3 className="font-semibold text-sm mb-4">Contact Info</h3>
-            <ul className="space-y-3 text-sm text-muted-foreground">
-              <li className="flex items-start gap-2">
-                <MapPin className="h-4 w-4 text-[#FD2692] shrink-0 mt-0.5" />
-                <span>367 Hillcrest Lane, Irvine, CA</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-[#FD2692] shrink-0" />
-                <span>(888) 888-8888</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-[#FD2692] shrink-0" />
-                <span>support@crescent.com</span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-4">
-            <div className="rounded-xl border bg-card p-4 space-y-3 shadow-xs">
-              <h4 className="font-semibold text-sm">SignUp For Subscription</h4>
-              <FooterNewsletter />
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-muted-foreground">Download Our App</span>
-              <div className="flex items-center gap-2">
-                <img src="/images/app-store.svg" alt="App Store" className="h-8 w-auto" />
-                <img src="/images/google-play.svg" alt="Google Play" className="h-8 w-auto" />
-              </div>
-            </div>
+          <div className="space-y-3">
+            <h3 className="font-semibold text-sm">Stay Updated</h3>
+            <p className="text-xs text-muted-foreground">
+              Get marketplace updates, seasonal service offers, and provider spotlights.
+            </p>
+            <FooterNewsletter />
           </div>
         </div>
 
-        <div className="mt-10 border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-          <p>Copyright &copy; {new Date().getFullYear()} - All Rights Reserved Crescent</p>
-          <div className="flex items-center gap-4">
+        <div className="mt-12 border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          <p>&copy; {new Date().getFullYear()} Crescent. All rights reserved.</p>
+          <div className="flex items-center gap-5">
             <Link href="/terms" className="hover:text-foreground">
               Terms of Service
             </Link>
