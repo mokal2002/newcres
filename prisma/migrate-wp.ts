@@ -13,9 +13,10 @@ function asArray<T>(val: T | T[] | undefined | null): T[] {
 
 function textVal(val: unknown): string {
   if (val === null || val === undefined) return "";
+  if (Array.isArray(val)) return textVal(val[0]);
   if (typeof val === "string" || typeof val === "number") return String(val);
   if (typeof val === "object" && "#text" in (val as Record<string, unknown>)) {
-    return String((val as Record<string, unknown>)["#text"] ?? "");
+    return textVal((val as Record<string, unknown>)["#text"]);
   }
   return "";
 }
