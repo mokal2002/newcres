@@ -1,12 +1,10 @@
 import Link from "next/link";
 import {
-  Search,
   MapPin,
   ArrowRight,
   CheckCircle2,
   ShieldCheck,
-  CalendarCheck,
-  MessageSquare,
+  Clock,
   Sparkles,
   Wrench,
   Car,
@@ -16,6 +14,7 @@ import {
   Zap,
   Paintbrush,
   Droplets,
+  Star,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -24,40 +23,31 @@ import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { formatCurrency } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 const categoryIcons: Record<string, React.ReactNode> = {
-  appliance: <Wrench className="h-4 w-4" />,
-  "car-wash": <Car className="h-4 w-4" />,
-  carpentry: <Hammer className="h-4 w-4" />,
-  cleaning: <Sparkles className="h-4 w-4" />,
-  computer: <Laptop className="h-4 w-4" />,
-  construction: <Home className="h-4 w-4" />,
-  electrical: <Zap className="h-4 w-4" />,
-  interior: <Paintbrush className="h-4 w-4" />,
-  plumbing: <Droplets className="h-4 w-4" />,
+  appliance: <Wrench className="h-6 w-6" />,
+  "car-wash": <Car className="h-6 w-6" />,
+  carpentry: <Hammer className="h-6 w-6" />,
+  cleaning: <Sparkles className="h-6 w-6" />,
+  computer: <Laptop className="h-6 w-6" />,
+  construction: <Home className="h-6 w-6" />,
+  electrical: <Zap className="h-6 w-6" />,
+  interior: <Paintbrush className="h-6 w-6" />,
+  plumbing: <Droplets className="h-6 w-6" />,
 };
-
-const PROVIDER_AVATARS = [
-  "/images/avatar-50.jpg",
-  "/images/avatar-51.jpg",
-  "/images/avatar-52.jpg",
-  "/images/provider-40.jpg",
-];
 
 export default async function HomePage() {
   const user = await getSessionUser();
 
-  const [categories, services, providers, heroSettings] = await Promise.all([
+  const [categories, services, heroSettings] = await Promise.all([
     prisma.category
       .findMany({
         where: { isActive: true },
         orderBy: { sortOrder: "asc" },
-        take: 10,
+        take: 6,
         include: {
           _count: { select: { services: { where: { status: "PUBLISHED" } } } },
         },
@@ -82,22 +72,6 @@ export default async function HomePage() {
         },
       })
       .catch(() => []),
-    prisma.user
-      .findMany({
-        where: { role: "PROVIDER", isActive: true },
-        take: 4,
-        orderBy: { isVerifiedProvider: "desc" },
-        select: {
-          id: true,
-          name: true,
-          businessName: true,
-          avatarUrl: true,
-          city: true,
-          isVerifiedProvider: true,
-          _count: { select: { services: true } },
-        },
-      })
-      .catch(() => []),
     prisma.platformSetting
       .findMany({
         where: { key: { in: ["heroTitle", "heroSubtitle"] } },
@@ -108,301 +82,236 @@ export default async function HomePage() {
   const settingsMap = Object.fromEntries(
     heroSettings.map((s) => [s.key, s.value as { text?: string }])
   );
-  const heroTitle = settingsMap.heroTitle?.text || "Book Verified Specialists, On Your Schedule";
+  const heroTitle = settingsMap.heroTitle?.text || "Book any local service with Crescent";
   const heroSubtitle =
     settingsMap.heroSubtitle?.text ||
-    "Transparent pricing, instant slot booking, and direct messaging with vetted local professionals.";
+    "Request a vetted specialist, see upfront pricing, and track every step from arrival to completion.";
 
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar user={user} />
 
       <main className="flex-1">
-        {/* Centered Modern Editorial Hero */}
-        <section className="relative overflow-hidden border-b bg-gradient-to-b from-[#004958]/10 via-background to-background dark:from-[#004958]/30 dark:via-background dark:to-background py-16 md:py-24">
+        {/* Uber-Inspired High-Contrast Split Hero */}
+        <section className="border-b bg-background py-14 md:py-20">
           <div className="container mx-auto px-4">
-            <div className="mx-auto max-w-3xl text-center space-y-6">
-              <Badge
-                variant="secondary"
-                className="rounded-full px-4 py-1 text-xs font-medium border border-primary/20 bg-primary/10 text-primary"
-              >
-                Crescent Service Network
-              </Badge>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+              {/* Left: Bold Headline + Stacked Uber-style Booking Search Form */}
+              <div className="lg:col-span-6 space-y-7">
+                <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-tight leading-[1.06] text-foreground">
+                  {heroTitle}
+                </h1>
+                <p className="text-base sm:text-lg text-muted-foreground max-w-lg">
+                  {heroSubtitle}
+                </p>
 
-              <h1 className="text-4xl font-bold tracking-tight sm:text-5xl md:text-6xl leading-[1.08]">
-                {heroTitle}
-              </h1>
-
-              <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
-                {heroSubtitle}
-              </p>
-
-              {/* Integrated Search Pill */}
-              <form
-                action="/services"
-                method="GET"
-                className="mx-auto mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border bg-card p-2 shadow-xl max-w-2xl"
-              >
-                <div className="relative flex-1">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    name="q"
-                    placeholder="What service do you need?"
-                    className="border-0 pl-10 shadow-none focus-visible:ring-0"
-                  />
-                </div>
-                <div className="hidden sm:block h-6 w-px bg-border" />
-                <div className="relative sm:w-44">
-                  <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    name="location"
-                    placeholder="City or region"
-                    className="border-0 pl-10 shadow-none focus-visible:ring-0"
-                  />
-                </div>
-                <Button type="submit" size="lg" className="rounded-xl px-7">
-                  Search
-                </Button>
-              </form>
-
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs">
-                <span className="text-muted-foreground">Trending:</span>
-                {["Cleaning", "Plumbing", "Electrical", "Car Wash", "Carpentry"].map((term) => (
-                  <Link
-                    key={term}
-                    href={`/services?q=${encodeURIComponent(term)}`}
-                    className="rounded-full border bg-card px-3 py-1 text-muted-foreground hover:border-primary hover:text-primary transition-colors"
-                  >
-                    {term}
-                  </Link>
-                ))}
+                <form action="/services" method="GET" className="space-y-3 max-w-md">
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 h-2.5 w-2.5 rounded-full bg-[#004958] dark:bg-[#1491a8]" />
+                    <Input
+                      name="q"
+                      placeholder="What service do you need?"
+                      className="h-12 rounded-xl bg-muted/70 border-0 pl-10 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#004958]"
+                    />
+                  </div>
+                  <div className="relative">
+                    <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      name="location"
+                      placeholder="Enter your city or area"
+                      className="h-12 rounded-xl bg-muted/70 border-0 pl-10 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#004958]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 pt-2">
+                    <Button
+                      type="submit"
+                      size="lg"
+                      className="h-12 rounded-xl bg-[#004958] hover:bg-[#003945] text-white px-7 font-semibold"
+                    >
+                      See prices &amp; pros
+                    </Button>
+                    {!user && (
+                      <Link
+                        href="/login"
+                        className="text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                      >
+                        Log in to view recent activity
+                      </Link>
+                    )}
+                  </div>
+                </form>
               </div>
-            </div>
 
-            {/* 3-Card Bento Value Strip */}
-            <div className="mx-auto mt-14 grid max-w-5xl grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="rounded-2xl border bg-card p-5 flex items-start gap-4 shadow-xs">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="font-semibold text-sm">Vetted Professionals</h2>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Verified providers with transparent ratings and service histories.
-                  </p>
-                </div>
-              </div>
-              <div className="rounded-2xl border bg-card p-5 flex items-start gap-4 shadow-xs">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <CalendarCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="font-semibold text-sm">Live Slot Scheduling</h2>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Conflict-free date &amp; time booking with instant confirmation options.
-                  </p>
-                </div>
-              </div>
-              <div className="rounded-2xl border bg-card p-5 flex items-start gap-4 shadow-xs">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <MessageSquare className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="font-semibold text-sm">Direct Messaging &amp; Quotes</h2>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Chat directly with providers or post custom service requests for quotes.
-                  </p>
+              {/* Right: Architectural #004958 Live Service Dispatch Preview Card */}
+              <div className="lg:col-span-6">
+                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#004958] via-[#003540] to-[#001d24] p-7 sm:p-9 text-white shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-white/15 pb-5">
+                    <div>
+                      <p className="text-xs uppercase tracking-widest text-white/60 font-semibold">
+                        Live Marketplace
+                      </p>
+                      <p className="text-xl font-bold mt-1">Instant Pro Dispatch</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      Available now
+                    </span>
+                  </div>
+
+                  <div className="mt-6 space-y-3">
+                    {services.slice(0, 3).map((srv) => (
+                      <Link
+                        key={srv.id}
+                        href={`/services/${srv.slug}`}
+                        className="flex items-center justify-between rounded-2xl bg-white/10 hover:bg-white/15 transition-colors p-4 backdrop-blur-sm"
+                      >
+                        <div className="min-w-0 pr-4">
+                          <p className="font-semibold text-sm truncate">{srv.title}</p>
+                          <p className="text-xs text-white/65 mt-0.5">
+                            {srv.category.name} • {srv.city || "On-demand"}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-bold text-sm">{formatCurrency(Number(srv.price))}</p>
+                          <p className="text-[11px] text-white/70 flex items-center justify-end gap-1">
+                            <Star className="h-3 w-3 fill-white text-white" />
+                            {srv.ratingAvg > 0 ? srv.ratingAvg.toFixed(1) : "4.9"}
+                          </p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+
+                  <div className="mt-6 pt-5 border-t border-white/15 flex items-center justify-between text-xs text-white/75">
+                    <span className="flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-emerald-300" /> Verified Professionals
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="h-4 w-4 text-emerald-300" /> Upfront Pricing
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Category Pills Grid */}
-        <section className="py-14">
+        {/* Uber-Style "Suggestions" Category Cards */}
+        <section className="py-16">
           <div className="container mx-auto px-4">
-            <div className="flex items-end justify-between mb-6">
-              <div>
-                <h2 className="text-2xl font-bold tracking-tight">Browse by Category</h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Jump directly into specialized local services
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" asChild className="gap-1">
-                <Link href="/categories">
-                  All Categories <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
+            <div className="flex items-end justify-between mb-8">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Suggestions</h2>
+              <Link
+                href="/categories"
+                className="text-sm font-semibold text-foreground hover:underline inline-flex items-center gap-1"
+              >
+                All categories <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {categories.map((cat) => (
                 <Link
                   key={cat.id}
                   href={`/categories/${cat.slug}`}
-                  className="group flex items-center justify-between rounded-xl border bg-card px-4 py-3.5 hover:border-primary/50 hover:shadow-sm transition-all"
+                  className="group rounded-2xl bg-muted/70 hover:bg-muted p-6 flex items-center justify-between gap-4 transition-colors"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                      {categoryIcons[cat.slug] ?? <Sparkles className="h-4 w-4" />}
+                  <div className="space-y-2.5">
+                    <h3 className="font-bold text-lg">{cat.name}</h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {cat._count.services} verified listings ready for booking
+                    </p>
+                    <span className="inline-block rounded-full bg-card px-4 py-1.5 text-xs font-semibold shadow-xs group-hover:bg-[#004958] group-hover:text-white transition-colors">
+                      Details
                     </span>
-                    <div className="min-w-0">
-                      <p className="font-medium text-sm truncate">{cat.name}</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {cat._count.services} services
-                      </p>
-                    </div>
                   </div>
-                  <ArrowRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-card text-[#004958] dark:text-[#1491a8] shadow-xs">
+                    {categoryIcons[cat.slug] ?? <Sparkles className="h-6 w-6" />}
+                  </div>
                 </Link>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Featured Services */}
-        <section className="py-14 bg-muted/30 border-y">
+        {/* Curated Services Grid */}
+        <section className="py-16 bg-muted/40 border-y">
           <div className="container mx-auto px-4">
             <div className="flex items-end justify-between mb-8">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                  Curated Services
-                </h2>
-                <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-                  Popular services ready for immediate online booking
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Popular services</h2>
+                <p className="text-muted-foreground mt-1 text-sm">
+                  Book trusted specialists near you with transparent pricing
                 </p>
               </div>
-              <Button variant="outline" size="sm" asChild className="gap-1 rounded-full">
-                <Link href="/services">
-                  Explore All <ArrowRight className="h-4 w-4" />
-                </Link>
+              <Button variant="outline" asChild className="rounded-full">
+                <Link href="/services">Explore all</Link>
               </Button>
             </div>
 
-            {services.length === 0 ? (
-              <Card className="p-10 text-center text-muted-foreground">
-                No services published yet.
-              </Card>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {services.map((service) => (
-                  <ServiceCard
-                    key={service.id}
-                    service={{
-                      ...service,
-                      price: Number(service.price),
-                    }}
-                  />
-                ))}
-              </div>
-            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {services.map((service) => (
+                <ServiceCard
+                  key={service.id}
+                  service={{
+                    ...service,
+                    price: Number(service.price),
+                  }}
+                />
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* Dual-Audience Split Bento */}
-        <section className="py-16">
+        {/* Uber-Style 50/50 Split Provider Section */}
+        <section className="py-20">
           <div className="container mx-auto px-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-3xl border bg-card p-8 md:p-10 flex flex-col justify-between gap-6">
-                <div className="space-y-3">
-                  <Badge variant="secondary" className="rounded-full">
-                    For Customers
-                  </Badge>
-                  <h2 className="text-2xl font-bold tracking-tight">
-                    Need something specific? Post a custom request.
-                  </h2>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    Describe your project, set your target budget, and compare quotes directly from
-                    verified Crescent professionals.
-                  </p>
-                </div>
-                <div>
-                  <Button asChild className="rounded-full px-6">
-                    <Link href="/offers">Post a Service Request</Link>
-                  </Button>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+              <div className="rounded-3xl bg-[#004958] p-10 text-white space-y-6">
+                <p className="text-xs uppercase tracking-widest text-white/65 font-semibold">
+                  Crescent for Pros
+                </p>
+                <div className="space-y-4">
+                  {[
+                    "Accept instant bookings or approve custom requests",
+                    "Assign jobs directly to your staff team",
+                    "Track commissions and request wallet payouts",
+                  ].map((point) => (
+                    <div key={point} className="flex items-center gap-3 text-sm">
+                      <CheckCircle2 className="h-5 w-5 text-emerald-300 shrink-0" />
+                      <span>{point}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-[#004958] text-white p-8 md:p-10 flex flex-col justify-between gap-6 shadow-lg">
-                <div className="space-y-3">
-                  <Badge className="bg-white/15 text-white border-white/25 rounded-full">
-                    For Service Providers
-                  </Badge>
-                  <h2 className="text-2xl font-bold tracking-tight">
-                    Run your entire service business on Crescent.
-                  </h2>
-                  <p className="text-sm text-teal-100/90 leading-relaxed">
-                    Publish services, assign jobs to your staff team, track earnings in your
-                    wallet, and request payouts from one dashboard.
-                  </p>
-                </div>
-                <div>
+              <div className="space-y-5">
+                <h2 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
+                  Grow your service business when you want, how you want
+                </h2>
+                <p className="text-muted-foreground leading-relaxed">
+                  Join Crescent as a verified provider to list your services, manage your team,
+                  and get paid securely for every completed job.
+                </p>
+                <div className="flex flex-wrap items-center gap-4 pt-2">
                   <Button
+                    size="lg"
                     asChild
-                    className="rounded-full px-6 bg-white hover:bg-teal-50 text-[#004958] font-semibold"
+                    className="h-12 rounded-xl bg-[#004958] hover:bg-[#003945] text-white px-7 font-semibold"
                   >
-                    <Link href="/register?role=PROVIDER">Join as a Provider</Link>
+                    <Link href="/register?role=PROVIDER">Get started</Link>
                   </Button>
+                  <Link
+                    href="/offers"
+                    className="text-sm font-medium underline underline-offset-4 text-muted-foreground hover:text-foreground"
+                  >
+                    Browse open customer requests
+                  </Link>
                 </div>
               </div>
             </div>
           </div>
         </section>
-
-        {/* Top Professionals */}
-        {providers.length > 0 && (
-          <section className="py-14 bg-muted/30 border-t">
-            <div className="container mx-auto px-4">
-              <div className="flex items-end justify-between mb-8">
-                <div>
-                  <h2 className="text-2xl font-bold tracking-tight">Top Professionals</h2>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    Trusted independent experts and service teams
-                  </p>
-                </div>
-                <Button variant="ghost" size="sm" asChild className="gap-1">
-                  <Link href="/providers">
-                    All Professionals <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {providers.map((p, idx) => (
-                  <Link key={p.id} href={`/providers/${p.id}`}>
-                    <Card className="hover:border-primary/40 hover:shadow-md transition-all h-full rounded-2xl">
-                      <CardContent className="p-5 flex items-center gap-4">
-                        <Avatar className="h-12 w-12">
-                          <AvatarImage
-                            src={p.avatarUrl || PROVIDER_AVATARS[idx % PROVIDER_AVATARS.length]}
-                          />
-                          <AvatarFallback className="bg-primary/10 text-primary font-semibold">
-                            {p.name.slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="font-semibold text-sm truncate">
-                              {p.businessName || p.name}
-                            </h3>
-                            {p.isVerifiedProvider && (
-                              <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {p.city || "Local & Remote"}
-                          </p>
-                          <p className="text-xs font-medium text-primary mt-1">
-                            {p._count.services} services
-                          </p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
       </main>
 
       <Footer />

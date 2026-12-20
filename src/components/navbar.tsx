@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   User as UserIcon,
   Briefcase,
-  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -35,12 +34,11 @@ export interface NavUser {
 }
 
 const navLinks = [
-  { href: "/services", label: "Explore" },
+  { href: "/services", label: "Services" },
   { href: "/categories", label: "Categories" },
-  { href: "/providers", label: "Professionals" },
+  { href: "/providers", label: "Providers" },
   { href: "/offers", label: "Requests" },
   { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
 ];
 
 export function Navbar({ user }: { user: NavUser | null }) {
@@ -56,10 +54,17 @@ export function Navbar({ user }: { user: NavUser | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 w-full bg-[#002229] text-white border-b border-white/10">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 gap-4">
         <div className="flex items-center gap-8">
-          <BrandLogo className="shrink-0" />
+          <Link href="/" className="inline-flex items-center gap-2.5 font-bold text-xl tracking-tight shrink-0">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#004958] text-white border border-white/20">
+              <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="currentColor" aria-hidden="true">
+                <path d="M15.2 4.5a7.5 7.5 0 1 0 4.3 13.6 6.2 6.2 0 0 1-4.3-13.6Z" />
+              </svg>
+            </span>
+            <span className="text-white tracking-tight">Crescent</span>
+          </Link>
 
           <nav className="hidden lg:flex items-center gap-1">
             {navLinks.map((link) => {
@@ -68,10 +73,10 @@ export function Navbar({ user }: { user: NavUser | null }) {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                  className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${
                     active
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      ? "bg-white/15 text-white"
+                      : "text-white/75 hover:text-white hover:bg-white/10"
                   }`}
                 >
                   {link.label}
@@ -82,27 +87,18 @@ export function Navbar({ user }: { user: NavUser | null }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            asChild
-            className="hidden xl:inline-flex items-center gap-2 rounded-full text-xs text-muted-foreground h-8 px-3"
-          >
-            <Link href="/services">
-              <Search className="h-3.5 w-3.5" />
-              Find a service...
-            </Link>
-          </Button>
-
           <ThemeToggle />
 
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="relative h-9 gap-2 rounded-full pl-2 pr-3">
+                <Button
+                  variant="ghost"
+                  className="relative h-9 gap-2 rounded-full pl-2 pr-3 text-white hover:bg-white/10 hover:text-white"
+                >
                   <Avatar className="h-6 w-6">
                     <AvatarImage src={user.avatarUrl || undefined} alt={user.name} />
-                    <AvatarFallback className="bg-primary/15 text-primary text-[11px] font-semibold">
+                    <AvatarFallback className="bg-[#004958] text-white text-[11px] font-semibold">
                       {user.name.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
@@ -149,25 +145,36 @@ export function Navbar({ user }: { user: NavUser | null }) {
             </DropdownMenu>
           ) : (
             <div className="hidden sm:flex items-center gap-2">
-              <Button variant="ghost" asChild className="rounded-full">
-                <Link href="/login">Sign In</Link>
+              <Button
+                variant="ghost"
+                asChild
+                className="rounded-full text-white hover:bg-white/10 hover:text-white"
+              >
+                <Link href="/login">Log in</Link>
               </Button>
-              <Button asChild className="rounded-full px-5">
-                <Link href="/register">Get Started</Link>
+              <Button
+                asChild
+                className="rounded-full px-5 bg-white text-[#002229] hover:bg-white/90 font-semibold"
+              >
+                <Link href="/register">Sign up</Link>
               </Button>
             </div>
           )}
 
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden text-white hover:bg-white/10 hover:text-white"
+              >
                 <Menu className="h-5 w-5" />
                 <span className="sr-only">Open menu</span>
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-72">
-              <SheetTitle className="text-left font-bold text-lg mb-4">
-                Crescent<span className="text-primary">.</span>
+              <SheetTitle className="text-left mb-4">
+                <BrandLogo />
               </SheetTitle>
               <div className="flex flex-col gap-2">
                 {navLinks.map((link) => (
@@ -183,10 +190,10 @@ export function Navbar({ user }: { user: NavUser | null }) {
                 {!user && (
                   <div className="mt-4 flex flex-col gap-2 border-t pt-4">
                     <Button variant="outline" asChild onClick={() => setOpen(false)}>
-                      <Link href="/login">Sign In</Link>
+                      <Link href="/login">Log in</Link>
                     </Button>
                     <Button asChild onClick={() => setOpen(false)}>
-                      <Link href="/register">Get Started</Link>
+                      <Link href="/register">Sign up</Link>
                     </Button>
                   </div>
                 )}
