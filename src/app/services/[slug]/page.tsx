@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { BookingWidget } from "@/components/booking-widget";
+import { MessageProviderButton } from "@/components/message-provider-button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -175,12 +176,19 @@ export default async function ServiceDetailPage({
                     </div>
                   </div>
                 </div>
-                <Link
-                  href={`/providers/${service.provider.id}`}
-                  className="text-sm font-medium text-primary hover:underline shrink-0"
-                >
-                  View Profile →
-                </Link>
+                <div className="flex items-center gap-2 shrink-0">
+                  <MessageProviderButton
+                    providerId={service.provider.id}
+                    serviceId={service.id}
+                    serviceTitle={service.title}
+                  />
+                  <Link
+                    href={`/providers/${service.provider.id}`}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    View Profile →
+                  </Link>
+                </div>
               </CardContent>
             </Card>
 

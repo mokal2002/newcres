@@ -53,7 +53,7 @@ const PROVIDER_AVATARS = [
 export default async function HomePage() {
   const user = await getSessionUser();
 
-  const [categories, services, providers] = await Promise.all([
+  const [categories, services, providers, heroSettings] = await Promise.all([
     prisma.category
       .findMany({
         where: { isActive: true },
@@ -99,7 +99,18 @@ export default async function HomePage() {
         },
       })
       .catch(() => []),
+    prisma.platformSetting
+      .findMany({
+        where: { key: { in: ["heroTitle", "heroSubtitle"] } },
+      })
+      .catch(() => []),
   ]);
+
+  const settingsMap = Object.fromEntries(heroSettings.map((s) => [s.key, s.value as { text?: string }]));
+  const heroTitle = settingsMap.heroTitle?.text || "Connect with Nearby Top-rated Professional";
+  const heroSubtitle =
+    settingsMap.heroSubtitle?.text ||
+    "We can connect you to the right Service, first time and every time.";
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -113,11 +124,10 @@ export default async function HomePage() {
               {/* Left Column */}
               <div className="lg:col-span-7 space-y-6 pb-10 lg:pb-16">
                 <h1 className="text-3xl font-bold tracking-tight sm:text-5xl leading-[1.15]">
-                  Connect with Nearby{" "}
-                  <span className="block sm:inline">Top-rated Professional</span>
+                  {heroTitle}
                 </h1>
                 <p className="text-base sm:text-lg text-muted-foreground max-w-xl">
-                  We can connect you to the right Service, first time and every time.
+                  {heroSubtitle}
                 </p>
 
                 {/* Search Bar */}

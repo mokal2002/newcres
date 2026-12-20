@@ -31,8 +31,10 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
   const [bio, setBio] = useState(user.bio || "");
   const [saving, setSaving] = useState(false);
 
-  const [staff, setStaff] = useState<{ id: string; name: string; role: string | null }[]>([]);
+  const [staff, setStaff] = useState<{ id: string; name: string; email?: string | null; role: string | null; userId?: string | null }[]>([]);
   const [staffName, setStaffName] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
   const [staffRole, setStaffRole] = useState("Technician");
 
   useEffect(() => {
@@ -75,13 +77,22 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
     const res = await fetch("/api/staff", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: staffName, role: staffRole }),
+      body: JSON.stringify({
+        name: staffName,
+        email: staffEmail || undefined,
+        password: staffPassword || undefined,
+        role: staffRole,
+      }),
     });
+    const d = await res.json();
     if (res.ok) {
-      const d = await res.json();
       setStaff((prev) => [d.member, ...prev]);
       setStaffName("");
-      toast.success("Staff member added");
+      setStaffEmail("");
+      setStaffPassword("");
+      toast.success(staffEmail && staffPassword ? "Staff account created with login access" : "Staff member added");
+    } else {
+      toast.error(d.error || "Could not add staff");
     }
   }
 
@@ -156,18 +167,30 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <form onSubmit={addStaff} className="flex flex-wrap gap-3">
+            <form onSubmit={addStaff} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <Input
-                placeholder="Staff member name"
+                placeholder="Staff name *"
+                required
                 value={staffName}
                 onChange={(e) => setStaffName(e.target.value)}
-                className="max-w-xs"
               />
               <Input
-                placeholder="Role (e.g. Senior Electrician)"
+                placeholder="Role (e.g. Electrician)"
                 value={staffRole}
                 onChange={(e) => setStaffRole(e.target.value)}
-                className="max-w-xs"
+              />
+              <Input
+                type="email"
+                placeholder="Login email (optional)"
+                value={staffEmail}
+                onChange={(e) => setStaffEmail(e.target.value)}
+              />
+              <Input
+                type="password"
+                minLength={8}
+                placeholder="Password (min 8)"
+                value={staffPassword}
+                onChange={(e) => setStaffPassword(e.target.value)}
               />
               <Button type="submit" className="gap-1.5">
                 <Plus className="h-4 w-4" /> Add Staff

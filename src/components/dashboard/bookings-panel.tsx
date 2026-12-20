@@ -152,9 +152,11 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
           <Calendar className="h-5 w-5 text-primary" />
           {role === "PROVIDER"
             ? "Client Bookings"
-            : role === "ADMIN"
-              ? "All Platform Bookings"
-              : "My Bookings"}
+            : role === "STAFF"
+              ? "Assigned Jobs"
+              : role === "ADMIN"
+                ? "All Platform Bookings"
+                : "My Bookings"}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -251,15 +253,27 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                         </>
                       )}
 
-                      {(role === "PROVIDER" || role === "ADMIN") && b.status === "PAID" && (
-                        <Button
-                          size="sm"
-                          onClick={() => updateStatus(b.id, "COMPLETED")}
-                          className="gap-1"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Mark Completed
-                        </Button>
-                      )}
+                      {(role === "PROVIDER" || role === "ADMIN" || role === "STAFF") &&
+                        ["PAID", "CONFIRMED"].includes(b.status) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => updateStatus(b.id, "IN_PROGRESS")}
+                          >
+                            Start Job
+                          </Button>
+                        )}
+
+                      {(role === "PROVIDER" || role === "ADMIN" || role === "STAFF") &&
+                        ["PAID", "CONFIRMED", "IN_PROGRESS"].includes(b.status) && (
+                          <Button
+                            size="sm"
+                            onClick={() => updateStatus(b.id, "COMPLETED")}
+                            className="gap-1"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Mark Completed
+                          </Button>
+                        )}
                     </TableCell>
                   </TableRow>
                 ))}

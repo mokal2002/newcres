@@ -38,10 +38,10 @@ export interface NavUser {
 
 const navLinks = [
   { href: "/", label: "Home" },
-  { href: "/about", label: "About Us" },
   { href: "/services", label: "Services" },
   { href: "/providers", label: "Providers" },
-  { href: "/faq", label: "FAQ" },
+  { href: "/offers", label: "Requests" },
+  { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact Us" },
 ];
 
@@ -77,7 +77,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <Button
                 variant="secondary"
                 size="sm"
-                className="hidden lg:inline-flex items-center gap-1.5 rounded-lg bg-muted/80 hover:bg-muted text-xs font-medium px-3 h-9"
+                className="hidden xl:inline-flex items-center gap-1.5 rounded-lg bg-muted/80 hover:bg-muted text-xs font-medium px-3 h-9"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
                 Categories

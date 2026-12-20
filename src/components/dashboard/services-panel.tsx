@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Trash2, ExternalLink, Loader2, Briefcase } from "lucide-react";
+import { Plus, Trash2, ExternalLink, Loader2, Briefcase, Pencil, Upload } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/format";
 import { toast } from "sonner";
@@ -24,10 +23,12 @@ interface ServiceItem {
   id: string;
   title: string;
   slug: string;
+  description: string;
   price: string | number;
   status: string;
   city: string | null;
   instantBooking: boolean;
+  gallery?: string[];
   category: { id: string; name: string };
 }
 
@@ -41,7 +42,9 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -49,12 +52,17 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
   const [categoryId, setCategoryId] = useState("");
   const [city, setCity] = useState("");
   const [instantBooking, setInstantBooking] = useState(true);
+  const [galleryUrl, setGalleryUrl] = useState("");
 
   async function loadData() {
     setLoading(true);
     try {
       const [sRes, cRes] = await Promise.all([
-        fetch(role === "ADMIN" ? "/api/services?limit=50" : `/api/services?providerId=${userId}&limit=50`),
+        fetch(
+          role === "ADMIN"
+            ? "/api/services?limit=50"
+            : `/api/services?providerId=${userId}&limit=50`
+        ),
         fetch("/api/categories"),
       ]);
       const sData = await sRes.json();
@@ -72,34 +80,80 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     loadData();
   }, [userId]);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setCreating(true);
+  function openCreate() {
+    setEditingId(null);
+    setTitle("");
+    setDescription("");
+    setPrice("75");
+    setCity("");
+    setInstantBooking(true);
+    setGalleryUrl("");
+    if (categories[0]) setCategoryId(categories[0].id);
+    setOpen(true);
+  }
+
+  function openEdit(s: ServiceItem) {
+    setEditingId(s.id);
+    setTitle(s.title);
+    setDescription(s.description);
+    setPrice(String(s.price));
+    setCategoryId(s.category.id);
+    setCity(s.city || "");
+    setInstantBooking(s.instantBooking);
+    setGalleryUrl(s.gallery?.[0] || "");
+    setOpen(true);
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
     try {
-      const res = await fetch("/api/services", {
-        method: "POST",
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", "services");
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Upload failed");
+        return;
+      }
+      setGalleryUrl(data.file.url);
+      toast.success("Image uploaded!");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const payload = {
+        title,
+        description,
+        price: Number(price),
+        categoryId,
+        city,
+        instantBooking,
+        gallery: galleryUrl ? [galleryUrl] : [],
+      };
+
+      const res = await fetch(editingId ? `/api/services/${editingId}` : "/api/services", {
+        method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description,
-          price: Number(price),
-          categoryId,
-          city,
-          instantBooking,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Failed to create service");
+        toast.error(data.error || "Failed to save service");
         return;
       }
-      toast.success("Service published!");
-      setTitle("");
-      setDescription("");
+      toast.success(editingId ? "Service updated!" : "Service published!");
       setOpen(false);
       loadData();
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   }
 
@@ -121,17 +175,63 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
           {role === "ADMIN" ? "All Marketplace Services" : "My Services"}
         </CardTitle>
 
+        <Button size="sm" onClick={openCreate} className="gap-1.5">
+          <Plus className="h-4 w-4" /> Add Service
+        </Button>
+      </CardHeader>
+
+      <CardContent>
+        {loading ? (
+          <p className="text-sm text-muted-foreground py-8 text-center">Loading services...</p>
+        ) : services.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-8 text-center">
+            You haven&apos;t listed any services yet. Click &quot;Add Service&quot; to get started.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {services.map((s) => (
+              <div
+                key={s.id}
+                className="rounded-xl border p-4 flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold truncate">{s.title}</h3>
+                    <Badge variant="secondary">{s.category.name}</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {formatCurrency(s.price)} • {s.city || "Remote / Local"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button variant="ghost" size="icon" asChild>
+                    <Link href={`/services/${s.slug}`}>
+                      <ExternalLink className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => openEdit(s)}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-destructive"
+                    onClick={() => handleDelete(s.id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm" className="gap-1.5">
-              <Plus className="h-4 w-4" /> Add Service
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Create New Service</DialogTitle>
+              <DialogTitle>{editingId ? "Edit Service" : "Create New Service"}</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleCreate} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="srv-title">Service Title</Label>
                 <Input
@@ -180,6 +280,27 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                 />
               </div>
               <div className="space-y-1.5">
+                <Label htmlFor="srv-img">Cover Image</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="srv-img"
+                    placeholder="/uploads/services/... or image URL"
+                    value={galleryUrl}
+                    onChange={(e) => setGalleryUrl(e.target.value)}
+                  />
+                  <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted shrink-0">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploading ? "..." : "Upload"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleFileUpload}
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="space-y-1.5">
                 <Label htmlFor="srv-desc">Description</Label>
                 <Textarea
                   id="srv-desc"
@@ -200,57 +321,13 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                 </div>
                 <Switch checked={instantBooking} onCheckedChange={setInstantBooking} />
               </div>
-              <Button type="submit" disabled={creating} className="w-full">
-                {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Publish Service
+              <Button type="submit" disabled={saving || uploading} className="w-full">
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {editingId ? "Save Changes" : "Publish Service"}
               </Button>
             </form>
           </DialogContent>
         </Dialog>
-      </CardHeader>
-
-      <CardContent>
-        {loading ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">Loading services...</p>
-        ) : services.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">
-            You haven&apos;t listed any services yet. Click &quot;Add Service&quot; to get started.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {services.map((s) => (
-              <div
-                key={s.id}
-                className="rounded-xl border p-4 flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold truncate">{s.title}</h3>
-                    <Badge variant="secondary">{s.category.name}</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {formatCurrency(s.price)} • {s.city || "Remote / Local"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <Button variant="ghost" size="icon" asChild>
-                    <Link href={`/services/${s.slug}`}>
-                      <ExternalLink className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-destructive"
-                    onClick={() => handleDelete(s.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </CardContent>
     </Card>
   );

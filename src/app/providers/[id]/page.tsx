@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
+import { MessageProviderButton } from "@/components/message-provider-button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -75,6 +76,7 @@ export default async function ProviderDetailPage({
                     <CheckCircle2 className="h-3.5 w-3.5" /> Verified Provider
                   </Badge>
                 )}
+                <MessageProviderButton providerId={provider.id} />
               </div>
               <p className="text-muted-foreground max-w-2xl">
                 {provider.bio || "Experienced service professional on Crescent."}

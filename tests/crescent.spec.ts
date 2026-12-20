@@ -20,9 +20,11 @@ const PUBLIC_PAGES = [
   "/about",
   "/contact",
   "/faq",
+  "/offers",
   "/login",
   "/register",
   "/forgot-password",
+  "/reset-password",
 ];
 
 test.describe("Crescent Multi-Viewport & Responsive Validation", () => {
@@ -160,5 +162,18 @@ test.describe("Crescent Full Interactive Workflows", () => {
     await expect(page.getByText("Commission rate saved")).toBeVisible();
     await page.reload();
     await expect(page.locator("#comm-rate")).toHaveValue("10");
+  });
+
+  test("Staff workflow: login, assigned jobs view, and restricted access", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/login");
+    await page.fill("#email", "staff@crescent.local");
+    await page.fill("#password", "Staff123!");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await expect(page.getByText("Assigned Jobs")).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Admin Overview" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Wallet & Payouts" })).toHaveCount(0);
   });
 });

@@ -15,6 +15,7 @@ export async function GET() {
       feeAgg,
       recentUsers,
       recentServices,
+      categories,
       settings,
     ] = await Promise.all([
       prisma.user.count(),
@@ -50,6 +51,9 @@ export async function GET() {
           provider: { select: { name: true, businessName: true } },
         },
       }),
+      prisma.category.findMany({
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
       prisma.platformSetting.findMany(),
     ]);
 
@@ -64,6 +68,7 @@ export async function GET() {
       },
       users: recentUsers,
       services: recentServices,
+      categories,
       settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
     });
   } catch (err) {

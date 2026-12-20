@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Users, Settings, FolderPlus } from "lucide-react";
+import { ShieldCheck, Users, Settings, FolderPlus, Star, Briefcase } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -36,12 +36,31 @@ interface AdminOverview {
     isVerifiedProvider: boolean;
     isActive: boolean;
   }[];
-  settings: Record<string, { rate?: number; currency?: string }>;
+  services: {
+    id: string;
+    title: string;
+    price: string | number;
+    status: string;
+    featured: boolean;
+    category: { name: string };
+    provider: { name: string; businessName: string | null };
+  }[];
+  categories: {
+    id: string;
+    name: string;
+    slug: string;
+    isActive: boolean;
+  }[];
+  settings: Record<string, { rate?: number; text?: string }>;
 }
 
 export function AdminPanel() {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [commissionRate, setCommissionRate] = useState("10");
+  const [heroTitle, setHeroTitle] = useState("Connect with Nearby Top-rated Professional");
+  const [heroSubtitle, setHeroSubtitle] = useState(
+    "We can connect you to the right Service, first time and every time."
+  );
   const [catName, setCatName] = useState("");
 
   async function loadOverview() {
@@ -51,6 +70,12 @@ export function AdminPanel() {
       setData(json);
       if (json.settings?.commissionRate?.rate !== undefined) {
         setCommissionRate(String(json.settings.commissionRate.rate));
+      }
+      if (json.settings?.heroTitle?.text) {
+        setHeroTitle(json.settings.heroTitle.text);
+      }
+      if (json.settings?.heroSubtitle?.text) {
+        setHeroSubtitle(json.settings.heroSubtitle.text);
       }
     }
   }
@@ -83,13 +108,15 @@ export function AdminPanel() {
     }
   }
 
-  async function saveCommission(e: React.FormEvent) {
+  async function savePlatformSettings(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/admin/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         commissionRate: { rate: Number(commissionRate) },
+        heroTitle: { text: heroTitle },
+        heroSubtitle: { text: heroSubtitle },
       }),
     });
     if (res.ok) {
@@ -108,6 +135,31 @@ export function AdminPanel() {
     if (res.ok) {
       toast.success("Category created");
       setCatName("");
+      loadOverview();
+    }
+  }
+
+  async function toggleCategory(id: string, isActive: boolean) {
+    const res = await fetch("/api/categories", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, isActive: !isActive }),
+    });
+    if (res.ok) {
+      toast.success("Category updated");
+      loadOverview();
+    }
+  }
+
+  async function toggleServiceFeatured(id: string, featured: boolean) {
+    const res = await fetch(`/api/services/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ featured: !featured }),
+    });
+    if (res.ok) {
+      toast.success("Service featured status updated");
+      loadOverview();
     }
   }
 
@@ -144,16 +196,16 @@ export function AdminPanel() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <Settings className="h-4 w-4 text-primary" /> Commission Configuration
+              <Settings className="h-4 w-4 text-primary" /> Platform &amp; Homepage Settings
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={saveCommission} className="flex items-end gap-3">
-              <div className="flex-1 space-y-1.5">
+            <form onSubmit={savePlatformSettings} className="space-y-3">
+              <div className="space-y-1.5">
                 <Label htmlFor="comm-rate">Platform Commission (%)</Label>
                 <Input
                   id="comm-rate"
@@ -165,6 +217,22 @@ export function AdminPanel() {
                   onChange={(e) => setCommissionRate(e.target.value)}
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hero-title">Homepage Hero Headline</Label>
+                <Input
+                  id="hero-title"
+                  value={heroTitle}
+                  onChange={(e) => setHeroTitle(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hero-sub">Homepage Hero Subtitle</Label>
+                <Input
+                  id="hero-sub"
+                  value={heroSubtitle}
+                  onChange={(e) => setHeroSubtitle(e.target.value)}
+                />
+              </div>
               <Button type="submit">Save Rate</Button>
             </form>
           </CardContent>
@@ -173,13 +241,13 @@ export function AdminPanel() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <FolderPlus className="h-4 w-4 text-primary" /> Add Category
+              <FolderPlus className="h-4 w-4 text-primary" /> Dynamic Categories
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <form onSubmit={createCategory} className="flex items-end gap-3">
               <div className="flex-1 space-y-1.5">
-                <Label htmlFor="cat-name">Category Name</Label>
+                <Label htmlFor="cat-name">New Category Name</Label>
                 <Input
                   id="cat-name"
                   placeholder="e.g. Pet Grooming"
@@ -189,9 +257,72 @@ export function AdminPanel() {
               </div>
               <Button type="submit">Create</Button>
             </form>
+
+            <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto pt-1">
+              {(data?.categories || []).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleCategory(c.id, c.isActive)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    c.isActive
+                      ? "bg-primary/10 border-primary/30 text-primary"
+                      : "bg-muted text-muted-foreground line-through"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Briefcase className="h-5 w-5 text-primary" /> Service Moderation
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Service</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Provider</TableHead>
+                  <TableHead>Price</TableHead>
+                  <TableHead className="text-right">Featured</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(data?.services || []).slice(0, 10).map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium">{s.title}</TableCell>
+                    <TableCell>{s.category.name}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {s.provider.businessName || s.provider.name}
+                    </TableCell>
+                    <TableCell>{formatCurrency(s.price)}</TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        size="sm"
+                        variant={s.featured ? "default" : "outline"}
+                        onClick={() => toggleServiceFeatured(s.id, s.featured)}
+                        className="gap-1"
+                      >
+                        <Star className="h-3.5 w-3.5" />
+                        {s.featured ? "Featured" : "Feature"}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -200,56 +331,58 @@ export function AdminPanel() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(data?.users || []).map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell className="font-medium">
-                    {u.businessName || u.name}
-                    {u.isVerifiedProvider && (
-                      <ShieldCheck className="inline ml-1.5 h-4 w-4 text-[#0A67F2]" />
-                    )}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{u.email}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{u.role}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={u.isActive ? "default" : "destructive"}>
-                      {u.isActive ? "Active" : "Suspended"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right space-x-2">
-                    {u.role === "PROVIDER" && (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(data?.users || []).map((u) => (
+                  <TableRow key={u.id}>
+                    <TableCell className="font-medium">
+                      {u.businessName || u.name}
+                      {u.isVerifiedProvider && (
+                        <ShieldCheck className="inline ml-1.5 h-4 w-4 text-[#0A67F2]" />
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{u.email}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{u.role}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={u.isActive ? "default" : "destructive"}>
+                        {u.isActive ? "Active" : "Suspended"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right space-x-2">
+                      {u.role === "PROVIDER" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => toggleVerify(u.id, u.isVerifiedProvider)}
+                        >
+                          {u.isVerifiedProvider ? "Unverify" : "Verify"}
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="outline"
-                        onClick={() => toggleVerify(u.id, u.isVerifiedProvider)}
+                        variant="ghost"
+                        onClick={() => toggleActive(u.id, u.isActive)}
                       >
-                        {u.isVerifiedProvider ? "Unverify" : "Verify"}
+                        {u.isActive ? "Suspend" : "Activate"}
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => toggleActive(u.id, u.isActive)}
-                    >
-                      {u.isActive ? "Suspend" : "Activate"}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
     </div>
