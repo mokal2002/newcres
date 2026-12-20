@@ -197,11 +197,11 @@ export default async function HomePage() {
               <div className="lg:col-span-7 grid grid-cols-2 gap-3.5">
                 <div className="space-y-3.5">
                   <Link
-                    href="/services?q=Cleaning"
-                    className="group relative block overflow-hidden rounded-2xl aspect-[4/3] bg-muted"
+                    href="/categories/cleaning"
+                    className="group relative block overflow-hidden rounded-2xl aspect-[4/3] bg-muted shadow-sm"
                   >
                     <img
-                      src="/images/service-thumb-03.jpg"
+                      src="/images/services/cleaning.jpg"
                       alt="Home Cleaning"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
@@ -211,11 +211,11 @@ export default async function HomePage() {
                     </span>
                   </Link>
                   <Link
-                    href="/services?q=Appliance"
-                    className="group relative block overflow-hidden rounded-2xl aspect-[4/4.3] bg-muted"
+                    href="/categories/appliance"
+                    className="group relative block overflow-hidden rounded-2xl aspect-[4/4.3] bg-muted shadow-sm"
                   >
                     <img
-                      src="/images/provider-41.jpg"
+                      src="/images/services/appliance.jpg"
                       alt="Appliance Repair"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
@@ -228,25 +228,25 @@ export default async function HomePage() {
 
                 <div className="space-y-3.5 pt-6 sm:pt-8">
                   <Link
-                    href="/services?q=Salon"
-                    className="group relative block overflow-hidden rounded-2xl aspect-[4/4.3] bg-muted"
+                    href="/categories/carpentry"
+                    className="group relative block overflow-hidden rounded-2xl aspect-[4/4.3] bg-muted shadow-sm"
                   >
                     <img
-                      src="/images/hero-professionals.jpg"
-                      alt="Verified Professionals"
+                      src="/images/services/carpentry.jpg"
+                      alt="Carpentry & Interior"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#002229]/80 via-transparent to-transparent" />
                     <span className="absolute bottom-3 left-3 text-white font-semibold text-sm">
-                      Verified Specialists
+                      Carpentry &amp; Interiors
                     </span>
                   </Link>
                   <Link
-                    href="/services?q=Plumbing"
-                    className="group relative block overflow-hidden rounded-2xl aspect-[4/3] bg-muted"
+                    href="/categories/plumbing"
+                    className="group relative block overflow-hidden rounded-2xl aspect-[4/3] bg-muted shadow-sm"
                   >
                     <img
-                      src="/images/provider-43.jpg"
+                      src="/images/services/plumbing.jpg"
                       alt="Plumbing & Electrical"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
@@ -355,7 +355,15 @@ export default async function HomePage() {
                   </Link>
                 </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div
+                className={`grid gap-5 ${
+                  providers.length === 1
+                    ? "grid-cols-1 max-w-md"
+                    : providers.length === 2
+                      ? "grid-cols-1 sm:grid-cols-2 max-w-2xl"
+                      : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+                }`}
+              >
                 {providers.map((p, idx) => (
                   <Link key={p.id} href={`/providers/${p.id}`}>
                     <Card className="hover:border-[#004958]/40 hover:shadow-md transition-all h-full rounded-2xl">

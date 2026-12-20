@@ -31,22 +31,20 @@ export interface ServiceCardItem {
   };
 }
 
-const FALLBACK_IMAGES = [
-  "/images/service-thumb-03.jpg",
-  "/images/provider-40.jpg",
-  "/images/provider-41.jpg",
-  "/images/provider-42.jpg",
-  "/images/provider-43.jpg",
-  "/images/provider-44.jpg",
-  "/images/provider-45.jpg",
-];
+const CATEGORY_IMAGES: Record<string, string> = {
+  cleaning: "/images/services/cleaning.jpg",
+  plumbing: "/images/services/plumbing.jpg",
+  electrical: "/images/services/electrical.jpg",
+  appliance: "/images/services/appliance.jpg",
+  computer: "/images/services/appliance.jpg",
+  "car-wash": "/images/services/carwash.jpg",
+  carpentry: "/images/services/carpentry.jpg",
+  construction: "/images/services/carpentry.jpg",
+  interior: "/images/services/carpentry.jpg",
+};
 
-function getFallbackImage(slug: string): string {
-  let hash = 0;
-  for (let i = 0; i < slug.length; i++) {
-    hash = (hash * 31 + slug.charCodeAt(i)) >>> 0;
-  }
-  return FALLBACK_IMAGES[hash % FALLBACK_IMAGES.length];
+function getCategoryImage(slug: string): string {
+  return CATEGORY_IMAGES[slug] || "/images/services/cleaning.jpg";
 }
 
 export function ServiceCard({
@@ -57,7 +55,7 @@ export function ServiceCard({
   initialFavorited?: boolean;
 }) {
   const [favorited, setFavorited] = useState(initialFavorited);
-  const coverImage = service.gallery?.[0] || getFallbackImage(service.slug);
+  const coverImage = service.gallery?.[0] || getCategoryImage(service.category.slug);
 
   async function toggleFavorite(e: React.MouseEvent) {
     e.preventDefault();
