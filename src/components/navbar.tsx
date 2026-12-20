@@ -5,11 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Menu,
-  Sparkles,
   LogOut,
   LayoutDashboard,
   User as UserIcon,
   Briefcase,
+  LayoutGrid,
+  ChevronDown,
+  Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -35,11 +37,20 @@ export interface NavUser {
 
 const navLinks = [
   { href: "/", label: "Home" },
+  { href: "/about", label: "About Us" },
   { href: "/services", label: "Services" },
-  { href: "/categories", label: "Categories" },
   { href: "/providers", label: "Providers" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
+  { href: "/faq", label: "FAQ" },
+  { href: "/contact", label: "Contact Us" },
+];
+
+const quickCategories = [
+  { slug: "appliance", name: "Appliance" },
+  { slug: "car-wash", name: "Car Wash" },
+  { slug: "carpentry", name: "Carpentry" },
+  { slug: "cleaning", name: "Cleaning" },
+  { slug: "electrical", name: "Electrical" },
+  { slug: "plumbing", name: "Plumbing" },
 ];
 
 export function Navbar({ user }: { user: NavUser | null }) {
@@ -55,40 +66,74 @@ export function Navbar({ user }: { user: NavUser | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/85 backdrop-blur-md">
-      <div className="container mx-auto flex h-16 items-center justify-between px-4">
-        <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2 font-bold text-xl tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FD2692] to-[#0A67F2] text-white shadow-sm">
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <span>
-              Truely<span className="text-[#FD2692]">Sell</span>
-            </span>
+    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md">
+      <div className="container mx-auto flex h-18 items-center justify-between px-4 gap-4">
+        <div className="flex items-center gap-4">
+          <Link href="/" className="flex items-center shrink-0">
+            <img
+              src="/images/logo.svg"
+              alt="TruelySell"
+              className="h-8 w-auto dark:hidden"
+            />
+            <img
+              src="/images/logo-white.svg"
+              alt="TruelySell"
+              className="h-8 w-auto hidden dark:block"
+            />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
-            {navLinks.map((link) => {
-              const active =
-                link.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(link.href);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-accent text-accent-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                  }`}
-                >
-                  {link.label}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="hidden lg:inline-flex items-center gap-1.5 rounded-lg bg-muted/80 hover:bg-muted text-xs font-medium px-3 h-9"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Categories
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48">
+              {quickCategories.map((cat) => (
+                <DropdownMenuItem key={cat.slug} asChild>
+                  <Link href={`/categories/${cat.slug}`} className="cursor-pointer">
+                    {cat.name}
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/categories" className="cursor-pointer font-medium text-primary">
+                  View All Categories
                 </Link>
-              );
-            })}
-          </nav>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
+
+        <nav className="hidden md:flex items-center gap-1 lg:gap-2">
+          {navLinks.map((link) => {
+            const active =
+              link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={`relative px-3 py-2 text-sm font-medium transition-colors ${
+                  active
+                    ? "text-[#FD2692]"
+                    : "text-foreground/80 hover:text-[#FD2692]"
+                }`}
+              >
+                {link.label}
+                {active && (
+                  <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-[#FD2692]" />
+                )}
+              </Link>
+            );
+          })}
+        </nav>
 
         <div className="flex items-center gap-2">
           <ThemeToggle />
@@ -146,14 +191,20 @@ export function Navbar({ user }: { user: NavUser | null }) {
             </DropdownMenu>
           ) : (
             <div className="hidden sm:flex items-center gap-2">
-              <Button variant="ghost" asChild>
-                <Link href="/login">Sign In</Link>
+              <Button variant="secondary" asChild className="gap-1.5 rounded-lg bg-muted hover:bg-muted/80">
+                <Link href="/login">
+                  <Lock className="h-3.5 w-3.5" />
+                  Sign In
+                </Link>
               </Button>
               <Button
                 asChild
-                className="bg-gradient-to-r from-[#FD2692] to-[#FF3B50] text-white hover:opacity-95 shadow-sm"
+                className="gap-1.5 rounded-lg bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white hover:opacity-95 shadow-sm"
               >
-                <Link href="/register">Join Us</Link>
+                <Link href="/register">
+                  <UserIcon className="h-3.5 w-3.5" />
+                  Join Us
+                </Link>
               </Button>
             </div>
           )}

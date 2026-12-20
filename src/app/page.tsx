@@ -2,9 +2,6 @@ import Link from "next/link";
 import {
   Search,
   MapPin,
-  ShieldCheck,
-  CalendarCheck,
-  Sparkles,
   ArrowRight,
   Star,
   CheckCircle2,
@@ -14,6 +11,12 @@ import {
   Paintbrush,
   Droplets,
   Home,
+  Sparkles,
+  Laptop,
+  Hammer,
+  UserCheck,
+  TrendingUp,
+  Award,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -29,14 +32,23 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 export const dynamic = "force-dynamic";
 
 const categoryIcons: Record<string, React.ReactNode> = {
-  cleaning: <Sparkles className="h-6 w-6" />,
-  "car-wash": <Car className="h-6 w-6" />,
-  electrical: <Zap className="h-6 w-6" />,
-  plumbing: <Droplets className="h-6 w-6" />,
-  interior: <Paintbrush className="h-6 w-6" />,
-  carpentry: <Wrench className="h-6 w-6" />,
-  construction: <Home className="h-6 w-6" />,
+  appliance: <Wrench className="h-7 w-7" />,
+  "car-wash": <Car className="h-7 w-7" />,
+  carpentry: <Hammer className="h-7 w-7" />,
+  cleaning: <Sparkles className="h-7 w-7" />,
+  computer: <Laptop className="h-7 w-7" />,
+  construction: <Home className="h-7 w-7" />,
+  electrical: <Zap className="h-7 w-7" />,
+  interior: <Paintbrush className="h-7 w-7" />,
+  plumbing: <Droplets className="h-7 w-7" />,
 };
+
+const PROVIDER_AVATARS = [
+  "/images/avatar-50.jpg",
+  "/images/avatar-51.jpg",
+  "/images/avatar-52.jpg",
+  "/images/provider-40.jpg",
+];
 
 export default async function HomePage() {
   const user = await getSessionUser();
@@ -46,7 +58,7 @@ export default async function HomePage() {
       .findMany({
         where: { isActive: true },
         orderBy: { sortOrder: "asc" },
-        take: 8,
+        take: 12,
         include: {
           _count: { select: { services: { where: { status: "PUBLISHED" } } } },
         },
@@ -94,123 +106,182 @@ export default async function HomePage() {
       <Navbar user={user} />
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden border-b bg-gradient-to-b from-accent/40 via-background to-background py-16 md:py-24">
+        {/* Hero Section matching TruelySell Demo Main */}
+        <section className="relative overflow-hidden border-b bg-gradient-to-br from-[#F5F3FF] via-background to-[#EFF6FF] dark:from-[#171224] dark:via-background dark:to-[#0f172a] pt-10 pb-0 md:pt-14">
           <div className="container mx-auto px-4">
-            <div className="mx-auto max-w-3xl text-center space-y-6">
-              <Badge
-                variant="secondary"
-                className="px-4 py-1.5 text-xs font-semibold border border-primary/20 bg-primary/10 text-primary"
-              >
-                Trusted On-Demand Service Marketplace
-              </Badge>
-              <h1 className="text-4xl font-bold tracking-tight sm:text-5xl md:text-6xl leading-[1.1]">
-                Find Trusted{" "}
-                <span className="bg-gradient-to-r from-[#FD2692] to-[#0A67F2] bg-clip-text text-transparent">
-                  Local Professionals
-                </span>{" "}
-                in Minutes
-              </h1>
-              <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
-                Book verified experts for home cleaning, plumbing, electrical, auto care, and
-                more. Transparent pricing, instant booking, and secure payments.
-              </p>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              {/* Left Column */}
+              <div className="lg:col-span-7 space-y-6 pb-10 lg:pb-16">
+                <h1 className="text-3xl font-bold tracking-tight sm:text-5xl leading-[1.15]">
+                  Connect with Nearby{" "}
+                  <span className="block sm:inline">Top-rated Professional</span>
+                </h1>
+                <p className="text-base sm:text-lg text-muted-foreground max-w-xl">
+                  We can connect you to the right Service, first time and every time.
+                </p>
 
-              {/* Search Bar */}
-              <form
-                action="/services"
-                method="GET"
-                className="mx-auto mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl border bg-card p-2 shadow-lg max-w-2xl"
-              >
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    name="q"
-                    placeholder="What service do you need?"
-                    className="border-0 pl-9 shadow-none focus-visible:ring-0"
-                  />
-                </div>
-                <div className="hidden sm:block h-6 w-px bg-border" />
-                <div className="relative sm:w-44">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    name="location"
-                    placeholder="City or area"
-                    className="border-0 pl-9 shadow-none focus-visible:ring-0"
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="bg-gradient-to-r from-[#FD2692] to-[#FF3B50] text-white hover:opacity-95 rounded-xl px-6"
+                {/* Search Bar */}
+                <form
+                  action="/services"
+                  method="GET"
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-xl border bg-card p-2 shadow-lg max-w-2xl"
                 >
-                  Search
-                </Button>
-              </form>
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      name="q"
+                      placeholder="Search for Service"
+                      className="border-0 pl-9 shadow-none focus-visible:ring-0"
+                    />
+                  </div>
+                  <div className="hidden sm:block h-6 w-px bg-border" />
+                  <div className="relative sm:w-44">
+                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      name="location"
+                      placeholder="Enter Location"
+                      className="border-0 pl-9 shadow-none focus-visible:ring-0"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white hover:opacity-95 rounded-lg px-6"
+                  >
+                    Search
+                  </Button>
+                </form>
 
-              <div className="flex flex-wrap items-center justify-center gap-6 pt-4 text-xs sm:text-sm text-muted-foreground">
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                  Verified Providers
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CalendarCheck className="h-4 w-4 text-[#0A67F2]" />
-                  Instant Scheduling
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
-                  4.9/5 Average Rating
-                </span>
+                {/* Popular Searches */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-foreground">Popular Searches</span>
+                  {["Appliance", "Car Wash", "Carpentry"].map((term) => (
+                    <Link
+                      key={term}
+                      href={`/services?q=${encodeURIComponent(term)}`}
+                      className="rounded-md border bg-card px-2.5 py-1 text-muted-foreground hover:border-[#FD2692] hover:text-[#FD2692] transition-colors"
+                    >
+                      {term}
+                    </Link>
+                  ))}
+                </div>
+
+                {/* Trust Counters */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 max-w-xl">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-card text-foreground">
+                      <UserCheck className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm">215,292 +</p>
+                      <p className="text-xs text-muted-foreground">Verified Providers</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-card text-foreground">
+                      <TrendingUp className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm">90,000+</p>
+                      <p className="text-xs text-muted-foreground">Services Completed</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-card text-foreground">
+                      <Award className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm">2,390,968</p>
+                      <p className="text-xs text-muted-foreground">Reviews Globally</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column Hero Visual */}
+              <div className="lg:col-span-5 relative flex justify-center self-end">
+                <div className="relative w-full max-w-md">
+                  <img
+                    src="/images/hero-professionals.jpg"
+                    alt="Verified Service Professionals"
+                    className="w-full h-auto rounded-t-3xl object-cover"
+                  />
+
+                  {/* Floating Rating Badge */}
+                  <div className="hidden sm:flex items-center gap-2.5 rounded-xl border bg-card/95 backdrop-blur-sm px-3.5 py-2.5 shadow-lg absolute left-2 top-1/3">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-400 text-white">
+                      <Star className="h-4 w-4 fill-white" />
+                    </div>
+                    <div className="text-xs">
+                      <p className="font-bold">4.9 / 5</p>
+                      <p className="text-muted-foreground">(255 reviews)</p>
+                    </div>
+                  </div>
+
+                  {/* Floating Completed Badge */}
+                  <div className="hidden sm:flex items-center gap-2 rounded-xl border bg-card/95 backdrop-blur-sm px-3 py-2 shadow-lg absolute right-2 top-8 text-xs font-semibold">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                    <span>300 Booking Completed</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Categories Section */}
-        <section className="py-14 md:py-18">
+        {/* Explore our Categories Section */}
+        <section className="py-16">
           <div className="container mx-auto px-4">
-            <div className="flex items-end justify-between mb-8">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                  Explore Categories
-                </h2>
-                <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-                  Browse services across our most popular categories
-                </p>
-              </div>
-              <Button variant="ghost" asChild className="gap-1">
-                <Link href="/categories">
-                  All Categories <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
+            <div className="text-center mb-10">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                Explore our{" "}
+                <span className="bg-gradient-to-r from-[#FD2692] to-[#4F46E5] bg-clip-text text-transparent">
+                  Categories
+                </span>
+              </h2>
             </div>
 
             {categories.length === 0 ? (
               <Card className="p-8 text-center text-muted-foreground">
-                No categories seeded yet. Run the database seed or WordPress migration script to
-                populate categories.
+                No categories seeded yet.
               </Card>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 {categories.map((cat) => (
                   <Link
                     key={cat.id}
                     href={`/categories/${cat.slug}`}
-                    className="group rounded-2xl border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-md flex items-center gap-4"
+                    className="group relative rounded-xl border bg-card p-5 text-center transition-all hover:border-[#FD2692]/50 hover:shadow-md flex flex-col items-center gap-2.5"
                   >
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
-                      {categoryIcons[cat.slug] ?? <Sparkles className="h-6 w-6" />}
+                    {cat.slug === "plumbing" && (
+                      <Badge className="absolute right-2.5 top-2.5 bg-emerald-500 text-white text-[10px] px-1.5 py-0">
+                        New
+                      </Badge>
+                    )}
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted/60 text-foreground group-hover:bg-[#FD2692]/10 group-hover:text-[#FD2692] transition-colors">
+                      {categoryIcons[cat.slug] ?? <Sparkles className="h-7 w-7" />}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-semibold text-sm sm:text-base truncate">{cat.name}</h3>
-                      <p className="text-xs text-muted-foreground">
-                        {cat._count.services} services
+                    <div>
+                      <h3 className="font-semibold text-sm">{cat.name}</h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {cat._count.services} Listings
                       </p>
                     </div>
                   </Link>
                 ))}
               </div>
             )}
+
+            <div className="mt-8 text-center">
+              <Button
+                asChild
+                className="bg-slate-900 text-white hover:bg-slate-800 dark:bg-primary dark:hover:bg-primary/90 rounded-lg px-6 gap-1.5"
+              >
+                <Link href="/categories">
+                  View All <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
           </div>
         </section>
 
@@ -220,7 +291,10 @@ export default async function HomePage() {
             <div className="flex items-end justify-between mb-8">
               <div>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                  Featured Services
+                  Featured{" "}
+                  <span className="bg-gradient-to-r from-[#FD2692] to-[#4F46E5] bg-clip-text text-transparent">
+                    Services
+                  </span>
                 </h2>
                 <p className="text-muted-foreground mt-1 text-sm sm:text-base">
                   Top-rated services ready for online booking
@@ -235,8 +309,7 @@ export default async function HomePage() {
 
             {services.length === 0 ? (
               <Card className="p-10 text-center text-muted-foreground">
-                No services published yet. Sign in as a Provider to create a service or run the
-                migration script.
+                No services published yet.
               </Card>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -258,7 +331,9 @@ export default async function HomePage() {
         <section className="py-16">
           <div className="container mx-auto px-4">
             <div className="text-center max-w-xl mx-auto mb-12">
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">How TruelySell Works</h2>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                How TruelySell Works
+              </h2>
               <p className="text-muted-foreground mt-2 text-sm sm:text-base">
                 Book trusted professionals in three simple steps
               </p>
@@ -283,7 +358,7 @@ export default async function HomePage() {
               ].map((item) => (
                 <Card key={item.step} className="relative overflow-hidden">
                   <CardContent className="p-6 space-y-3">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#FD2692] to-[#0A67F2] text-white font-bold text-sm">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#FD2692] to-[#4F46E5] text-white font-bold text-sm">
                       {item.step}
                     </span>
                     <h3 className="font-semibold text-lg">{item.title}</h3>
@@ -313,12 +388,14 @@ export default async function HomePage() {
                 </Button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {providers.map((p) => (
+                {providers.map((p, idx) => (
                   <Link key={p.id} href={`/providers/${p.id}`}>
                     <Card className="hover:shadow-md transition-shadow h-full">
                       <CardContent className="p-5 flex items-center gap-4">
                         <Avatar className="h-14 w-14">
-                          <AvatarImage src={p.avatarUrl || undefined} />
+                          <AvatarImage
+                            src={p.avatarUrl || PROVIDER_AVATARS[idx % PROVIDER_AVATARS.length]}
+                          />
                           <AvatarFallback className="bg-primary/10 text-primary font-semibold">
                             {p.name.slice(0, 2).toUpperCase()}
                           </AvatarFallback>
@@ -335,7 +412,7 @@ export default async function HomePage() {
                           <p className="text-xs text-muted-foreground truncate">
                             {p.city || "Available Online & Local"}
                           </p>
-                          <p className="text-xs font-medium text-primary mt-1">
+                          <p className="text-xs font-medium text-[#FD2692] mt-1">
                             {p._count.services} services
                           </p>
                         </div>
@@ -364,7 +441,7 @@ export default async function HomePage() {
               <Button
                 size="lg"
                 asChild
-                className="bg-gradient-to-r from-[#FD2692] to-[#FF3B50] text-white hover:opacity-95 shrink-0"
+                className="bg-gradient-to-r from-[#FD2692] to-[#4F46E5] text-white hover:opacity-95 shrink-0"
               >
                 <Link href="/register?role=PROVIDER">Become a Provider</Link>
               </Button>
