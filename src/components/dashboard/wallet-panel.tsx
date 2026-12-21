@@ -102,7 +102,7 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
         <Card>
           <CardContent className="p-5">
             <p className="text-xs text-muted-foreground">Available Balance</p>
-            <p className="text-2xl font-bold text-emerald-600 mt-1">
+            <p className="text-2xl font-bold text-success mt-1">
               {formatCurrency(summary?.availableBalance ?? 0)}
             </p>
           </CardContent>

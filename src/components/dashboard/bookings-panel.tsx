@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calendar, CreditCard, Check, X, Star, Loader2 } from "lucide-react";
+import { Calendar, CreditCard, Check, X, Star } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -40,12 +41,13 @@ interface BookingItem {
 }
 
 const statusColors: Record<string, string> = {
-  PENDING: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-  PAY_TO_CONFIRM: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-  PAID: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  CONFIRMED: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  COMPLETED: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
-  CANCELLED: "bg-destructive/15 text-destructive",
+  PENDING: "bg-warning/15 text-warning border-0",
+  PAY_TO_CONFIRM: "bg-secondary text-secondary-foreground border-0",
+  PAID: "bg-accent text-accent-foreground border-0",
+  CONFIRMED: "bg-accent text-accent-foreground border-0",
+  IN_PROGRESS: "bg-secondary text-secondary-foreground border-0",
+  COMPLETED: "bg-success/15 text-success border-0",
+  CANCELLED: "bg-destructive/15 text-destructive border-0",
 };
 
 export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" }) {
@@ -138,8 +140,13 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   if (loading) {
     return (
       <Card>
-        <CardContent className="p-8 flex items-center justify-center gap-2 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" /> Loading bookings...
+        <CardHeader>
+          <Skeleton className="h-6 w-44" />
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
         </CardContent>
       </Card>
     );

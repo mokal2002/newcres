@@ -94,7 +94,7 @@ export function ServiceCard({
   }
 
   return (
-    <Card className="group overflow-hidden transition-all duration-200 hover:shadow-md flex flex-col">
+    <Card className="group overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex flex-col">
       <Link
         href={`/services/${service.slug}`}
         className="relative block aspect-[16/10] overflow-hidden bg-muted"
@@ -106,11 +106,11 @@ export function ServiceCard({
         />
 
         <div className="absolute left-3 top-3 flex items-center gap-1.5">
-          <Badge variant="secondary" className="bg-background/90 backdrop-blur-sm">
+          <Badge variant="secondary" className="bg-card/95 text-card-foreground backdrop-blur-sm shadow-xs">
             {service.category.name}
           </Badge>
           {service.instantBooking && (
-            <Badge className="gap-1">
+            <Badge className="bg-accent text-accent-foreground border-0 gap-1 shadow-xs">
               <Zap className="h-3 w-3" />
               Instant
             </Badge>
@@ -123,18 +123,18 @@ export function ServiceCard({
           variant="secondary"
           onClick={toggleFavorite}
           aria-label="Toggle favorite"
-          className="absolute right-3 top-3 h-8 w-8 rounded-full bg-background/90 backdrop-blur-sm"
+          className="absolute right-3 top-3 h-8 w-8 rounded-full bg-card/90 text-muted-foreground hover:text-destructive backdrop-blur-sm shadow-xs"
         >
-          <Heart className={`h-4 w-4 ${favorited ? "fill-rose-500 text-rose-500" : ""}`} />
+          <Heart className={`h-4 w-4 ${favorited ? "fill-destructive text-destructive" : ""}`} />
         </Button>
       </Link>
 
       <CardContent className="p-4 flex-1 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="flex items-center gap-1.5 truncate">
             <Avatar className="h-5 w-5">
               <AvatarImage src={service.provider.avatarUrl || "/images/avatar-50.jpg"} />
-              <AvatarFallback className="text-[10px]">
+              <AvatarFallback className="text-[10px] bg-secondary text-secondary-foreground">
                 {service.provider.name.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
@@ -146,29 +146,34 @@ export function ServiceCard({
             )}
           </div>
           <span className="flex items-center gap-1 font-medium text-foreground shrink-0">
-            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-            {service.ratingAvg > 0 ? service.ratingAvg.toFixed(1) : "4.9"}
+            <Star className="h-3.5 w-3.5 fill-warning text-warning" />
+            <span>{service.ratingAvg > 0 ? service.ratingAvg.toFixed(1) : "4.9"}</span>
+            {service.ratingCount > 0 && (
+              <span className="text-muted-foreground font-normal">({service.ratingCount})</span>
+            )}
           </span>
         </div>
 
         <Link
           href={`/services/${service.slug}`}
-          className="font-semibold text-base leading-snug line-clamp-2 group-hover:underline"
+          className="font-semibold text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors"
         >
           {service.title}
         </Link>
 
         {service.city && (
           <div className="flex items-center gap-1 text-xs text-muted-foreground mt-auto">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span className="truncate">{service.city}</span>
           </div>
         )}
       </CardContent>
 
-      <CardFooter className="border-t px-4 py-3 flex items-center justify-between bg-muted/20">
+      <CardFooter className="border-t px-4 py-3 flex items-center justify-between bg-muted/30">
         <div>
-          <span className="text-base font-bold">{formatCurrency(service.price)}</span>
+          <span className="text-base font-bold text-foreground">
+            {formatCurrency(service.price)}
+          </span>
           {service.priceType === "HOURLY" && (
             <span className="text-xs text-muted-foreground"> /hr</span>
           )}

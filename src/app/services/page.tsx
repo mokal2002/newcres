@@ -7,7 +7,9 @@ import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -103,23 +105,26 @@ export default async function ServicesPage({
           {/* Filters Sidebar */}
           <aside className="lg:col-span-1">
             <Card>
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between mb-4 pb-3 border-b">
-                  <h2 className="font-semibold flex items-center gap-2 text-sm">
-                    <SlidersHorizontal className="h-4 w-4 text-primary" />
-                    Filters
-                  </h2>
-                  <Link href="/services" className="text-xs text-primary hover:underline">
-                    Reset
-                  </Link>
-                </div>
-
+              <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                  <SlidersHorizontal className="h-4 w-4 text-primary" />
+                  Filters
+                </CardTitle>
+                <Button variant="link" size="sm" asChild className="h-auto p-0 text-xs">
+                  <Link href="/services">Reset</Link>
+                </Button>
+              </CardHeader>
+              <Separator />
+              <CardContent className="pt-5">
                 <form method="GET" action="/services" className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">Keyword</label>
+                    <Label htmlFor="f-q" className="text-xs text-muted-foreground">
+                      Keyword
+                    </Label>
                     <div className="relative">
                       <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                       <Input
+                        id="f-q"
                         name="q"
                         defaultValue={q}
                         placeholder="Search services..."
@@ -129,10 +134,13 @@ export default async function ServicesPage({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">Location</label>
+                    <Label htmlFor="f-loc" className="text-xs text-muted-foreground">
+                      Location
+                    </Label>
                     <div className="relative">
                       <MapPin className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                       <Input
+                        id="f-loc"
                         name="location"
                         defaultValue={location}
                         placeholder="City or region"
@@ -142,11 +150,14 @@ export default async function ServicesPage({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">Category</label>
+                    <Label htmlFor="f-cat" className="text-xs text-muted-foreground">
+                      Category
+                    </Label>
                     <select
+                      id="f-cat"
                       name="category"
                       defaultValue={category}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       <option value="">All Categories</option>
                       {categories.map((cat) => (
@@ -159,8 +170,11 @@ export default async function ServicesPage({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-muted-foreground">Min Price</label>
+                      <Label htmlFor="f-min" className="text-xs text-muted-foreground">
+                        Min Price
+                      </Label>
                       <Input
+                        id="f-min"
                         name="minPrice"
                         type="number"
                         defaultValue={params.minPrice}
@@ -168,8 +182,11 @@ export default async function ServicesPage({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-muted-foreground">Max Price</label>
+                      <Label htmlFor="f-max" className="text-xs text-muted-foreground">
+                        Max Price
+                      </Label>
                       <Input
+                        id="f-max"
                         name="maxPrice"
                         type="number"
                         defaultValue={params.maxPrice}
@@ -179,11 +196,14 @@ export default async function ServicesPage({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-muted-foreground">Sort By</label>
+                    <Label htmlFor="f-sort" className="text-xs text-muted-foreground">
+                      Sort By
+                    </Label>
                     <select
+                      id="f-sort"
                       name="sort"
                       defaultValue={sort}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       <option value="newest">Newest First</option>
                       <option value="rating">Highest Rated</option>

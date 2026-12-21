@@ -348,7 +348,7 @@ export function AdminPanel() {
                     <TableCell className="font-medium">
                       {u.businessName || u.name}
                       {u.isVerifiedProvider && (
-                        <ShieldCheck className="inline ml-1.5 h-4 w-4 text-[#0A67F2]" />
+                        <ShieldCheck className="inline ml-1.5 h-4 w-4 text-primary" />
                       )}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{u.email}</TableCell>

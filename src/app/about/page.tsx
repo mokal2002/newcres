@@ -29,12 +29,12 @@ export default async function AboutPage() {
               desc: "Every service provider goes through identity and quality verification before listing.",
             },
             {
-              icon: <Users className="h-6 w-6 text-[#0A67F2]" />,
+              icon: <Users className="h-6 w-6 text-primary" />,
               title: "Built for Teams & Solo Pros",
               desc: "Providers can manage staff schedules, track commissions, and receive automated payouts.",
             },
             {
-              icon: <Award className="h-6 w-6 text-emerald-500" />,
+              icon: <Award className="h-6 w-6 text-success" />,
               title: "Transparent Pricing",
               desc: "Clear upfront rates, instant booking options, and protected online payments.",
             },

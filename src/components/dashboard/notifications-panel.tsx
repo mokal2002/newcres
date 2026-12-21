@@ -78,7 +78,7 @@ export function NotificationsPanel() {
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold">{n.title}</p>
-                    {!n.isRead && <span className="h-2 w-2 rounded-full bg-[#FD2692]" />}
+                    {!n.isRead && <span className="h-2 w-2 rounded-full bg-primary" />}
                   </div>
                   <p className="text-xs text-muted-foreground">{n.body}</p>
                   <p className="text-[11px] text-muted-foreground">

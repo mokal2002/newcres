@@ -53,21 +53,24 @@ export function Navbar({ user }: { user: NavUser | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 w-full border-b bg-background/85 backdrop-blur-md">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 gap-4">
         <BrandLogo className="shrink-0" />
 
-        <nav className="hidden md:flex items-center gap-1 rounded-full border bg-muted/40 p-1">
+        <nav
+          aria-label="Primary navigation"
+          className="hidden md:flex items-center gap-1 rounded-full border bg-muted/60 p-1"
+        >
           {navLinks.map((link) => {
             const active = pathname.startsWith(link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
+                className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
                     ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/60"
                 }`}
               >
                 {link.label}
@@ -85,7 +88,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
                 <Button variant="outline" className="relative h-9 gap-2 rounded-full pl-2 pr-3">
                   <Avatar className="h-6 w-6">
                     <AvatarImage src={user.avatarUrl || undefined} alt={user.name} />
-                    <AvatarFallback className="bg-primary text-primary-foreground text-[11px] font-semibold">
+                    <AvatarFallback className="bg-secondary text-secondary-foreground text-[11px] font-semibold">
                       {user.name.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
@@ -135,7 +138,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <Button variant="ghost" asChild className="rounded-full">
                 <Link href="/login">Login</Link>
               </Button>
-              <Button asChild className="rounded-full px-5 shadow-sm">
+              <Button asChild className="rounded-full px-5 shadow-xs">
                 <Link href="/register">Sign Up</Link>
               </Button>
             </div>
@@ -152,17 +155,24 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <SheetTitle className="text-left mb-4">
                 <BrandLogo />
               </SheetTitle>
-              <div className="flex flex-col gap-2">
-                {navLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setOpen(false)}
-                    className="px-3 py-2 rounded-lg text-sm font-medium hover:bg-muted"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
+              <div className="flex flex-col gap-1.5">
+                {navLinks.map((link) => {
+                  const active = pathname.startsWith(link.href);
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      onClick={() => setOpen(false)}
+                      className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                        active
+                          ? "bg-secondary text-secondary-foreground"
+                          : "hover:bg-muted"
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  );
+                })}
                 {!user && (
                   <div className="mt-4 flex flex-col gap-2 border-t pt-4">
                     <Button variant="outline" asChild onClick={() => setOpen(false)}>

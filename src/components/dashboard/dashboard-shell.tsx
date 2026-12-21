@@ -39,7 +39,7 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Welcome, {user.name}
             </h1>
-            <Badge className="bg-primary/10 text-primary border-primary/20">
+            <Badge variant="secondary">
               {user.role}
             </Badge>
           </div>
