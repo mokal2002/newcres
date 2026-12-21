@@ -51,7 +51,11 @@ export async function PATCH(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const nextStatus = parsed.data.status;
+    const rawNextStatus = parsed.data.status;
+    const nextStatus =
+      rawNextStatus === "APPROVED" && booking.paymentStatus !== "PAID"
+        ? "PAY_TO_CONFIRM"
+        : rawNextStatus;
 
     if (isAssignedStaff && !isProvider && !isAdmin && !["IN_PROGRESS", "COMPLETED"].includes(nextStatus)) {
       return NextResponse.json(

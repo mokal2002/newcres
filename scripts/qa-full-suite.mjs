@@ -1,0 +1,206 @@
+const BASE = "http://localhost:3000";
+
+const results = [];
+function record(group, name, pass, detail = "") {
+  results.push({ group, name, pass, detail });
+  const tag = pass ? "PASS" : "FAIL";
+  console.log(`[${tag}] [${group}] ${name}${detail ? " — " + detail : ""}`);
+}
+
+async function req(path, opts = {}, cookie = "") {
+  const headers = { ...(opts.headers || {}) };
+  if (cookie) headers.Cookie = cookie;
+  if (opts.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch(`${BASE}${path}`, { ...opts, headers });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, headers: res.headers, json, text };
+}
+
+async function login(email, password = "QaPass123!") {
+  const res = await req("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  const setCookie = res.headers.get("set-cookie") || "";
+  const match = setCookie.match(/truelysell_session=[^;]+/);
+  return { status: res.status, cookie: match ? match[0] : "", user: res.json?.user };
+}
+
+async function main() {
+  // 1. Login isolated QA accounts
+  const admin = await login("qa-admin-1@qa.crescent.local");
+  const cust1 = await login("qa-customer-1@qa.crescent.local");
+  const cust2 = await login("qa-customer-2@qa.crescent.local");
+  const cust3 = await login("qa-customer-3@qa.crescent.local");
+  const prov1 = await login("qa-provider-1@qa.crescent.local");
+  const prov2 = await login("qa-provider-2@qa.crescent.local");
+  const staff1 = await login("qa-staff-1@qa.crescent.local");
+
+  record("Auth", "Admin QA login", admin.status === 200 && Boolean(admin.cookie));
+  record("Auth", "Customer QA login", cust1.status === 200 && Boolean(cust1.cookie));
+  record("Auth", "Provider QA login", prov1.status === 200 && Boolean(prov1.cookie));
+  record("Auth", "Staff QA login", staff1.status === 200 && Boolean(staff1.cookie));
+
+  // 2. Security & RBAC
+  const unauthAdmin = await req("/api/admin/overview");
+  record("Security/RBAC", "Unauthenticated /api/admin/overview -> 401", unauthAdmin.status === 401, `HTTP ${unauthAdmin.status}`);
+
+  const badJwt = await req("/api/admin/overview", {}, "truelysell_session=invalid.jwt.token");
+  record("Security/RBAC", "Invalid JWT cookie -> 401", badJwt.status === 401, `HTTP ${badJwt.status}`);
+
+  const custAdmin = await req("/api/admin/overview", {}, cust1.cookie);
+  record("Security/RBAC", "Customer blocked from /api/admin/overview -> 403", custAdmin.status === 403, `HTTP ${custAdmin.status}`);
+
+  const provAdmin = await req("/api/admin/finance?view=wallets", {}, prov1.cookie);
+  record("Security/RBAC", "Provider blocked from /api/admin/finance -> 403", provAdmin.status === 403, `HTTP ${provAdmin.status}`);
+
+  const staffAdmin = await req("/api/admin/users", {}, staff1.cookie);
+  record("Security/RBAC", "Staff blocked from /api/admin/users -> 403", staffAdmin.status === 403, `HTTP ${staffAdmin.status}`);
+
+  const selfSuspend = await req(
+    "/api/admin/users",
+    { method: "PATCH", body: JSON.stringify({ userId: admin.user.id, isActive: false }) },
+    admin.cookie
+  );
+  record("Security/RBAC", "Admin self-suspend blocked -> 409", selfSuspend.status === 409, `HTTP ${selfSuspend.status}`);
+
+  const sqliSearch = await req("/api/services?q=%27%20OR%201%3D1%20--");
+  record("Security/RBAC", "SQLi-style search handled safely -> 200", sqliSearch.status === 200, `HTTP ${sqliSearch.status}`);
+
+  const xssPage = await req(
+    "/api/admin/cms",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "page",
+        title: "QA XSS Test Page",
+        content: '<p>Safe</p><script>alert("xss")</script>',
+      }),
+    },
+    admin.cookie
+  );
+  const xssClean = xssPage.status === 201 && !String(xssPage.json?.page?.content || "").includes("<script");
+  record("Security/RBAC", "CMS HTML strips <script> tags", xssClean);
+  if (xssPage.json?.page?.id) {
+    await req(`/api/admin/cms?kind=page&id=${xssPage.json.page.id}`, { method: "DELETE" }, admin.cookie);
+  }
+
+  // 3. Lookup QA service
+  const svcList = await req("/api/services?q=QA%20Deep%20Clean");
+  const qaService = (svcList.json?.services || []).find((s) => s.slug === "qa-deep-clean-service");
+  record("Discovery", "QA service discoverable via /api/services", Boolean(qaService), qaService?.id);
+
+  // 4. IDOR check: Provider 2 cannot edit Provider 1's service
+  const idorSvc = await req(
+    `/api/services/${qaService.id}`,
+    { method: "PATCH", body: JSON.stringify({ price: 999 }) },
+    prov2.cookie
+  );
+  record("Security/IDOR", "Provider 2 cannot modify Provider 1 service", idorSvc.status === 403 || idorSvc.status === 404, `HTTP ${idorSvc.status}`);
+
+  // 5. Concurrency: Simultaneous booking on same slot
+  const raceDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const slot = "10:00";
+  const [raceA, raceB] = await Promise.all([
+    req("/api/bookings", { method: "POST", body: JSON.stringify({ serviceId: qaService.id, startDate: raceDate, timeSlot: slot }) }, cust2.cookie),
+    req("/api/bookings", { method: "POST", body: JSON.stringify({ serviceId: qaService.id, startDate: raceDate, timeSlot: slot }) }, cust3.cookie),
+  ]);
+  const statuses = [raceA.status, raceB.status].sort();
+  record(
+    "Concurrency",
+    "Simultaneous same-slot booking: 1 created (201), 1 conflict (409)",
+    statuses[0] === 201 && statuses[1] === 409,
+    `Statuses: ${statuses.join(", ")}`
+  );
+
+  const raceWinnerBooking = raceA.status === 201 ? raceA.json.booking : raceB.json.booking;
+  const raceWinnerCookie = raceA.status === 201 ? cust2.cookie : cust3.cookie;
+  const raceLoserCookie = raceA.status === 201 ? cust3.cookie : cust2.cookie;
+
+  // IDOR check: Loser customer cannot view/cancel winner's booking
+  const idorBooking = await req(
+    `/api/bookings/${raceWinnerBooking.id}`,
+    { method: "PATCH", body: JSON.stringify({ status: "CANCELLED" }) },
+    raceLoserCookie
+  );
+  record("Security/IDOR", "Other customer cannot cancel victim's booking", idorBooking.status === 403 || idorBooking.status === 404, `HTTP ${idorBooking.status}`);
+
+  // 6. Workflow A + C: Approve -> Pay -> Refund -> Concurrent Double-Refund Test
+  const approveRes = await req(
+    `/api/bookings/${raceWinnerBooking.id}`,
+    { method: "PATCH", body: JSON.stringify({ status: "APPROVED" }) },
+    prov1.cookie
+  );
+  record("Workflow A", "Provider approves booking -> PAY_TO_CONFIRM", approveRes.status === 200 && approveRes.json?.booking?.status === "PAY_TO_CONFIRM");
+
+  const payRes = await req(
+    "/api/payments/checkout",
+    { method: "POST", body: JSON.stringify({ bookingId: raceWinnerBooking.id }) },
+    raceWinnerCookie
+  );
+  record("Workflow A", "Customer completes sandbox payment", payRes.status === 200);
+
+  // Create refund request & test concurrent double-process
+  const refCreate = await req(
+    "/api/admin/refunds",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        bookingId: raceWinnerBooking.id,
+        userId: raceWinnerBooking.customerId,
+        amount: 120,
+        reason: "QA concurrency refund test",
+      }),
+    },
+    admin.cookie
+  );
+  record("Workflow C", "Refund request created", refCreate.status === 201);
+  const refundId = refCreate.json?.refund?.id;
+
+  const [refRace1, refRace2] = await Promise.all([
+    req("/api/admin/refunds", { method: "PATCH", body: JSON.stringify({ id: refundId, status: "PROCESSED", creditToWallet: true }) }, admin.cookie),
+    req("/api/admin/refunds", { method: "PATCH", body: JSON.stringify({ id: refundId, status: "PROCESSED", creditToWallet: true }) }, admin.cookie),
+  ]);
+  const refStatuses = [refRace1.status, refRace2.status].sort();
+  record(
+    "Concurrency",
+    "Concurrent refund processing prevents double credit (200 + 409)",
+    refStatuses[0] === 200 && refStatuses[1] === 409,
+    `Statuses: ${refStatuses.join(", ")}`
+  );
+
+  // 7. Workflow D: Wallet Ledger + Negative Guard + Payout Validation
+  const negWallet = await req(
+    "/api/admin/finance",
+    { method: "POST", body: JSON.stringify({ userId: cust1.user.id, type: "DEBIT", amount: 99999, reason: "QA overdraw test" }) },
+    admin.cookie
+  );
+  record("Finance", "Negative wallet balance blocked -> 409", negWallet.status === 409, `HTTP ${negWallet.status}`);
+
+  // 8. Super Admin CRUD: Coupon + Audit Logs
+  const couponRes = await req(
+    "/api/admin/marketing",
+    { method: "POST", body: JSON.stringify({ kind: "coupon", code: `QA_${Date.now()}`, discountType: "PERCENT", discountValue: 20 }) },
+    admin.cookie
+  );
+  record("Super Admin", "Create promo coupon", couponRes.status === 201);
+
+  const auditRes = await req("/api/admin/audit-logs", {}, admin.cookie);
+  record("Super Admin", "Audit logs recorded", auditRes.status === 200 && (auditRes.json?.logs?.length || 0) > 0, `${auditRes.json?.logs?.length || 0} logs`);
+
+  const passed = results.filter((r) => r.pass).length;
+  const failed = results.filter((r) => !r.pass).length;
+  console.log(`\nQA SUITE SUMMARY: ${passed} passed, ${failed} failed out of ${results.length} checks.`);
+  if (failed > 0) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

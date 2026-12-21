@@ -227,14 +227,16 @@ export async function PATCH(request: Request) {
         );
       }
       const updated = await prisma.$transaction(async (tx) => {
-        const p = await tx.payout.update({
-          where: { id: payoutId },
+        const claimed = await tx.payout.updateMany({
+          where: { id: payoutId, status: "PENDING" },
           data: {
             status,
             reference: reference || undefined,
             processedAt: new Date(),
           },
         });
+        if (claimed.count === 0) throw new Error("PAYOUT_ALREADY_PROCESSED");
+        const p = await tx.payout.findUnique({ where: { id: payoutId } });
         if (status === "PAID") {
           await tx.commission.updateMany({
             where: { payoutId },
@@ -264,6 +266,9 @@ export async function PATCH(request: Request) {
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof Error && err.message === "PAYOUT_ALREADY_PROCESSED") {
+      return NextResponse.json({ error: "Payout has already been processed" }, { status: 409 });
     }
     return NextResponse.json({ error: "Finance update failed" }, { status: 500 });
   }

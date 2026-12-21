@@ -123,21 +123,7 @@ export async function POST(request: Request) {
     const dayEnd = new Date(parsedDate);
     dayEnd.setHours(23, 59, 59, 999);
 
-    const conflict = await prisma.booking.findFirst({
-      where: {
-        serviceId,
-        timeSlot,
-        startDate: { gte: dayStart, lte: dayEnd },
-        status: { notIn: ["CANCELLED", "EXPIRED"] },
-      },
-    });
-
-    if (conflict) {
-      return NextResponse.json(
-        { error: "This time slot is already booked. Please choose another time." },
-        { status: 409 }
-      );
-    }
+    const conflictKey = `${serviceId}:${dayStart.toISOString().slice(0, 10)}:${timeSlot}`;
 
     // Fetch platform commission rate
     const commissionSetting = await prisma.platformSetting.findUnique({
@@ -157,7 +143,24 @@ export async function POST(request: Request) {
       .substring(2, 5)
       .toUpperCase()}`;
 
-    const booking = await prisma.booking.create({
+    const booking = await prisma.$transaction(async (tx) => {
+      // Serialize concurrent booking attempts for the exact same service/date/slot
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${conflictKey}))`;
+
+      const conflict = await tx.booking.findFirst({
+        where: {
+          serviceId,
+          timeSlot,
+          startDate: { gte: dayStart, lte: dayEnd },
+          status: { notIn: ["CANCELLED", "EXPIRED"] },
+        },
+      });
+
+      if (conflict) {
+        throw new Error("SLOT_CONFLICT");
+      }
+
+      return tx.booking.create({
       data: {
         bookingNumber,
         serviceId: service.id,
@@ -177,6 +180,7 @@ export async function POST(request: Request) {
       include: {
         service: { select: { id: true, title: true, slug: true } },
       },
+    });
     });
 
     await prisma.notification.create({
@@ -209,6 +213,12 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof Error && err.message === "SLOT_CONFLICT") {
+      return NextResponse.json(
+        { error: "This time slot is already booked. Please choose another time." },
+        { status: 409 }
+      );
     }
     console.error("POST /api/bookings error:", err);
     return NextResponse.json({ error: "Failed to create booking" }, { status: 500 });

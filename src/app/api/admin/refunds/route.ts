@@ -76,8 +76,8 @@ export async function PATCH(request: Request) {
     }
 
     const result = await prisma.$transaction(async (tx) => {
-      const updated = await tx.refundRequest.update({
-        where: { id },
+      const claimed = await tx.refundRequest.updateMany({
+        where: { id, status: { notIn: ["PROCESSED", "REJECTED"] } },
         data: {
           status,
           adminNotes: adminNotes ?? existing.adminNotes,
@@ -85,6 +85,11 @@ export async function PATCH(request: Request) {
           processedAt: new Date(),
         },
       });
+      if (claimed.count === 0) {
+        throw new Error("ALREADY_FINALIZED");
+      }
+
+      const updated = await tx.refundRequest.findUnique({ where: { id } });
 
       if (status === "PROCESSED" && creditToWallet) {
         const user = await tx.user.findUnique({ where: { id: existing.userId } });
@@ -136,6 +141,9 @@ export async function PATCH(request: Request) {
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof Error && err.message === "ALREADY_FINALIZED") {
+      return NextResponse.json({ error: "Refund request has already been processed or rejected" }, { status: 409 });
     }
     return NextResponse.json({ error: "Failed to process refund" }, { status: 500 });
   }
