@@ -38,7 +38,9 @@ export default async function ServicesPage({
     ];
   }
   if (category) {
-    where.category = { slug: category };
+    where.category = {
+      OR: [{ slug: category }, { parent: { slug: category } }],
+    };
   }
   if (location) {
     where.AND = [
@@ -255,6 +257,8 @@ export default async function ServicesPage({
                   if (q) sp.set("q", q);
                   if (category) sp.set("category", category);
                   if (location) sp.set("location", location);
+                  if (minPrice !== undefined && !Number.isNaN(minPrice)) sp.set("minPrice", String(minPrice));
+                  if (maxPrice !== undefined && !Number.isNaN(maxPrice)) sp.set("maxPrice", String(maxPrice));
                   if (sort) sp.set("sort", sort);
                   sp.set("page", String(p));
                   return (

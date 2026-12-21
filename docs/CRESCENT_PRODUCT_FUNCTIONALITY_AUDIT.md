@@ -1,7 +1,7 @@
 # Crescent — Full Product Functionality Audit
 
 **Updated**: 2026-12-22  
-**Commit**: Completed & verified post-`c5b7463`  
+**Commit**: Completed & verified post-`359d97d`  
 **Classifications**: `Fully implemented and tested` | `Implemented but incomplete` | `UI only` | `Backend only` | `Not implemented` | `Broken or needs fixing`
 
 ---
@@ -12,7 +12,7 @@
 | Registration & Login / Logout | `Fully implemented and tested` | `/register`, `/login`, `/api/auth/*` |
 | Profile & Address Management (`address`, `country`, `city`, `phone`) | `Fully implemented and tested` | `ProfilePanel` + `PATCH /api/auth/me` |
 | Change Password & Account Deletion Request | `Fully implemented and tested` | `ProfilePanel` + `/api/auth/change-password` + `/api/account/deletion-request` |
-| Service Discovery, Search, Filters, Categories | `Fully implemented and tested` | `/`, `/services`, `/categories`, `/categories/[slug]` |
+| Service Discovery, Search, Filters, Categories | `Fully implemented and tested` | `/`, `/services` (parent+child category filter, `minPrice`/`maxPrice` pagination preservation), `/categories`, `/categories/[slug]` |
 | Service Details & Provider Profiles | `Fully implemented and tested` | `/services/[slug]`, `/providers`, `/providers/[id]` |
 | Favorites | `Fully implemented and tested` | `/api/favorites` + `FavoritesPanel` |
 | Booking Creation & Slot Collision | `Fully implemented and tested` | `BookingWidget` + `pg_advisory_xact_lock` in `POST /api/bookings` |
@@ -28,7 +28,7 @@
 | Provider Registration & Business Profile | `Fully implemented and tested` | `/register?role=PROVIDER`, `ProfilePanel` |
 | Provider Verification Submission | `Fully implemented and tested` | `ProfilePanel` + `/api/provider/verification` + `/admin/verifications` |
 | Service Creation, Editing & Deletion (`priceType`, `durationMinutes`, `address`, `includes`) | `Fully implemented and tested` | `ServicesPanel` + `/api/services/*` |
-| Booking Requests, Approval, Completion | `Fully implemented and tested` | `BookingsPanel` + `PATCH /api/bookings/[id]` |
+| Booking Requests, Approval, Completion | `Fully implemented and tested` | `BookingsPanel` + `PATCH /api/bookings/[id]` (terminal `COMPLETED`/`CANCELLED` & unpaid->`PAID`/`IN_PROGRESS`/`COMPLETED` `409` guards) |
 | Staff Management & Booking Assignment | `Fully implemented and tested` | `ProfilePanel` (`/api/staff`) + `BookingsPanel` staff selector (`PATCH /api/bookings/[id]`) |
 | Customer Communication, Reviews, Wallet | `Fully implemented and tested` | `MessagesPanel`, `WalletPanel`, `/api/payouts` |
 

@@ -88,6 +88,24 @@ export async function PATCH(
       );
     }
 
+    if (rawNextStatus && ["COMPLETED", "CANCELLED"].includes(booking.status) && rawNextStatus !== booking.status) {
+      return NextResponse.json(
+        { error: `Cannot transition a ${booking.status} booking to ${rawNextStatus}.` },
+        { status: 409 }
+      );
+    }
+
+    if (
+      rawNextStatus &&
+      ["PAID", "CONFIRMED", "IN_PROGRESS", "COMPLETED"].includes(nextStatus) &&
+      booking.paymentStatus !== "PAID"
+    ) {
+      return NextResponse.json(
+        { error: "Unpaid bookings cannot be marked paid, in progress, or completed without payment verification." },
+        { status: 409 }
+      );
+    }
+
     let nextStartDate = booking.startDate;
     let nextTimeSlot = booking.timeSlot;
     if (isReschedule) {
@@ -130,9 +148,6 @@ export async function PATCH(
           timeSlot: nextTimeSlot,
           cancellationReason: parsed.data.cancellationReason,
           staffId: parsed.data.staffId ?? booking.staffId,
-          ...(nextStatus === "PAID" || nextStatus === "COMPLETED"
-            ? { paymentStatus: "PAID" }
-            : {}),
         },
       });
     });
