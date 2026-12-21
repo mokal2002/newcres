@@ -73,13 +73,22 @@ No changes are required in `Booking`, `Commission`, `Payout`, or UI components.
 
 ## 5. Testing Instructions & Current Limitations
 
-Run the payment gateway test suite (requires dev server on `http://localhost:3000` and seeded QA accounts):
+Run the payment gateway test suites (requires dev server on `http://localhost:3000` and seeded QA accounts):
 ```bash
 node scripts/qa-seed.mjs
 node scripts/qa-payment-gateway-tests.mjs
+npx tsx scripts/qa-payment-audit-tests.ts
 ```
 
+### Latest Verified Test Results (2026-12-21)
+- `npx tsc --noEmit` & `npm run build`: **PASS** (0 errors, 53 routes compiled)
+- `scripts/qa-payment-gateway-tests.mjs`: **11 / 11 PASS**
+- `scripts/qa-payment-audit-tests.ts`: **13 / 13 PASS** (includes mocked HTTP/SDK unit verification for Stripe & Razorpay, live PostgreSQL gateway retention, concurrent checkout serialization `200, 409`, and webhook idempotency)
+- `e2e-test.mjs`: **38 / 38 PASS**
+- `scripts/qa-full-suite.mjs`: **23 / 23 PASS**
+- `npx playwright test`: **14 / 14 PASS**
+
 ### Current India-Specific & Live Limitations
-- `RazorpayGateway` implements the complete Orders, HMAC signature verification, webhook verification, status check, and Refunds API integration (`UPI`, `CARD`, `NETBANKING`, `WALLET`), but live Razorpay API calls require valid `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` credentials (not configured in local `.env`).
+- Live Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) and live Razorpay (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) credentials are **not** configured in local `.env`; therefore live external API round-trips to Stripe/Razorpay servers were not executed, and adapter tests used Stripe SDK test helpers and mocked `fetch` responses for Razorpay.
 - For India (`INR`) settlements, `DEFAULT_CURRENCY="INR"` should be set alongside Razorpay credentials; multi-currency FX conversion between `GBP` and `INR` is not performed automatically.
 - Frontend Razorpay Checkout modal script (`checkout.razorpay.com/v1/checkout.js`) is not bundled in `bookings-panel.tsx` so the UI remains 100% provider-independent; `clientPayload` is returned by `/api/payments/checkout` ready for any host checkout modal if needed.

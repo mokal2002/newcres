@@ -45,48 +45,69 @@ export class PaymentService {
       );
     }
 
-    // Preserve original gateway if a PENDING payment already exists for this booking & gateway
-    const existingPending = await prisma.payment.findFirst({
-      where: {
-        bookingId: booking.id,
-        status: "PENDING",
-        gateway: gateway.name,
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    if (existingPending?.gatewayOrderId && existingPending.metadata) {
-      const meta = existingPending.metadata as Record<string, unknown>;
-      return {
-        gateway: existingPending.gateway as PaymentGatewayName,
-        internalTransactionId: existingPending.id,
-        externalOrderId: existingPending.gatewayOrderId,
-        checkoutUrl: typeof meta.checkoutUrl === "string" ? meta.checkoutUrl : undefined,
-        clientPayload:
-          meta.clientPayload && typeof meta.clientPayload === "object"
-            ? (meta.clientPayload as Record<string, string | number>)
-            : undefined,
-        status: "PENDING",
-        mode: existingPending.gateway,
-      };
-    }
-
     const gross = Number(booking.totalPrice);
     const currency = process.env.DEFAULT_CURRENCY || "GBP";
 
-    // Create internal Payment record first so internalTransactionId is immutable
-    const payment = await prisma.payment.create({
-      data: {
-        bookingId: booking.id,
-        userId: user.id,
-        gateway: gateway.name,
-        amount: gross,
-        currency,
-        status: "PENDING",
-        refundStatus: "NONE",
-        method: gateway.name.toUpperCase(),
-      },
+    // Serialize concurrent checkout attempts for the same bookingId
+    const txSetup = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`checkout:${bookingId}`}))`;
+
+      const freshBooking = await tx.booking.findUnique({ where: { id: bookingId } });
+      if (!freshBooking || freshBooking.paymentStatus === "PAID") {
+        throw new PaymentError("Booking is already paid", 400);
+      }
+
+      const existingPending = await tx.payment.findFirst({
+        where: {
+          bookingId: booking.id,
+          status: "PENDING",
+          gateway: gateway.name,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      if (existingPending) {
+        if (existingPending.gatewayOrderId && existingPending.metadata) {
+          const meta = existingPending.metadata as Record<string, unknown>;
+          return {
+            reused: {
+              gateway: existingPending.gateway as PaymentGatewayName,
+              internalTransactionId: existingPending.id,
+              externalOrderId: existingPending.gatewayOrderId,
+              checkoutUrl: typeof meta.checkoutUrl === "string" ? meta.checkoutUrl : undefined,
+              clientPayload:
+                meta.clientPayload && typeof meta.clientPayload === "object"
+                  ? (meta.clientPayload as Record<string, string | number>)
+                  : undefined,
+              status: "PENDING" as const,
+              mode: existingPending.gateway,
+            },
+            payment: null,
+          };
+        }
+        throw new PaymentError("A payment checkout is already in progress for this booking", 409);
+      }
+
+      const created = await tx.payment.create({
+        data: {
+          bookingId: booking.id,
+          userId: user.id,
+          gateway: gateway.name,
+          amount: gross,
+          currency,
+          status: "PENDING",
+          refundStatus: "NONE",
+          method: gateway.name.toUpperCase(),
+        },
+      });
+      return { reused: null, payment: created };
     });
+
+    if (txSetup.reused) {
+      return txSetup.reused;
+    }
+
+    const payment = txSetup.payment!;
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     const checkout = await gateway.createCheckout({
@@ -386,8 +407,20 @@ export class PaymentService {
     const rate = gross > 0 ? Number(((fee / gross) * 100).toFixed(2)) : 10;
 
     await prisma.$transaction(async (tx) => {
+      const claimedBooking = await tx.booking.updateMany({
+        where: { id: booking.id, paymentStatus: { not: "PAID" } },
+        data: {
+          status: "PAID",
+          paymentStatus: "PAID",
+          ...(params.externalPaymentId && (params.gatewayName === "stripe" || !params.gatewayName)
+            ? { stripePaymentIntentId: params.externalPaymentId }
+            : {}),
+        },
+      });
+      if (claimedBooking.count === 0) return;
+
       if (params.internalTransactionId) {
-        const claimed = await tx.payment.updateMany({
+        await tx.payment.updateMany({
           where: { id: params.internalTransactionId, status: { not: "PAID" } },
           data: {
             status: "PAID",
@@ -397,7 +430,6 @@ export class PaymentService {
             webhookEventId: params.webhookEventId ?? undefined,
           },
         });
-        if (claimed.count === 0) return;
       } else {
         await tx.payment.create({
           data: {
@@ -415,17 +447,6 @@ export class PaymentService {
           },
         });
       }
-
-      await tx.booking.update({
-        where: { id: booking.id },
-        data: {
-          status: "PAID",
-          paymentStatus: "PAID",
-          ...(params.externalPaymentId && (params.gatewayName === "stripe" || !params.gatewayName)
-            ? { stripePaymentIntentId: params.externalPaymentId }
-            : {}),
-        },
-      });
 
       await tx.commission.upsert({
         where: { bookingId: booking.id },
