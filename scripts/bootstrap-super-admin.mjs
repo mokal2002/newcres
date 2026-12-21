@@ -4,18 +4,41 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = (process.env.SUPER_ADMIN_EMAIL || process.argv[2] || "").toLowerCase().trim();
-  const password = process.env.SUPER_ADMIN_PASSWORD || process.argv[3] || "";
+  const args = process.argv.slice(2).filter((a) => a !== "--force");
+  const allowAdditional =
+    process.argv.includes("--force") || process.env.BOOTSTRAP_ALLOW_ADDITIONAL === "true";
+
+  const email = (process.env.SUPER_ADMIN_EMAIL || args[0] || "").toLowerCase().trim();
+  const password = process.env.SUPER_ADMIN_PASSWORD || args[1] || "";
   const name = process.env.SUPER_ADMIN_NAME || "Crescent Super Admin";
 
   if (!email) {
-    console.error("Usage: node scripts/bootstrap-super-admin.mjs <email> [password]");
+    console.error("Usage: node scripts/bootstrap-super-admin.mjs <email> [password] [--force]");
     console.error("Or set SUPER_ADMIN_EMAIL (and SUPER_ADMIN_PASSWORD if creating a new user).");
+    process.exit(1);
+  }
+
+  const existingSuperAdmins = await prisma.user.count({
+    where: { role: "SUPER_ADMIN", isActive: true },
+  });
+
+  if (existingSuperAdmins > 0 && !allowAdditional) {
+    console.error(
+      `Refusing bootstrap: ${existingSuperAdmins} active SUPER_ADMIN account(s) already exist. Pass --force or BOOTSTRAP_ALLOW_ADDITIONAL=true to override.`
+    );
     process.exit(1);
   }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
+    if (existing.role === "SUPER_ADMIN" && existing.isActive) {
+      console.log("User is already an active SUPER_ADMIN:", {
+        id: existing.id,
+        email: existing.email,
+        role: existing.role,
+      });
+      return;
+    }
     const updated = await prisma.user.update({
       where: { id: existing.id },
       data: { role: "SUPER_ADMIN", isActive: true },
