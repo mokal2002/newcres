@@ -69,8 +69,8 @@ export function MessagesPanel({ currentUserId }: { currentUserId: string }) {
   }
 
   return (
-    <Card className="overflow-hidden">
-      <CardHeader className="border-b">
+    <Card className="py-0 gap-0 rounded-2xl border-border/80 shadow-xs overflow-hidden">
+      <CardHeader className="border-b py-4">
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5 text-primary" /> Messages
         </CardTitle>

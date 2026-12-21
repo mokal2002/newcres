@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, MapPin, DollarSign, MessageSquare } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -207,13 +208,18 @@ export function OffersBoard({
       </div>
 
       {offers.length === 0 ? (
-        <Card className="p-12 text-center text-muted-foreground">
-          No open service requests yet. Click &quot;Post a Request&quot; to create one.
-        </Card>
+        <EmptyStateCard
+          icon={<MessageSquare className="h-6 w-6" />}
+          title="No open service requests yet"
+          description='Click "Post a Request" to describe your job and receive quotes from verified Crescent providers.'
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {offers.map((offer) => (
-            <Card key={offer.id}>
+            <Card
+              key={offer.id}
+              className="rounded-2xl border-border/80 shadow-xs hover:shadow-md transition-all"
+            >
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-lg">{offer.title}</CardTitle>

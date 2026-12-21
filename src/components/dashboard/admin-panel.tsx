@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Users, Settings, FolderPlus, Star, Briefcase } from "lucide-react";
+import { ShieldCheck, Users, Settings, FolderPlus, Star, Briefcase, DollarSign, Percent } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatCard } from "@/components/cards/stat-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -168,36 +169,31 @@ export function AdminPanel() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Total Users</p>
-            <p className="text-2xl font-bold mt-1">{m?.totalUsers ?? 0}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Providers</p>
-            <p className="text-2xl font-bold mt-1">{m?.totalProviders ?? 0}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Gross Revenue</p>
-            <p className="text-2xl font-bold mt-1">{formatCurrency(m?.grossRevenue ?? 0)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Platform Commissions</p>
-            <p className="text-2xl font-bold text-primary mt-1">
-              {formatCurrency(m?.platformCommissions ?? 0)}
-            </p>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Total Users"
+          value={m?.totalUsers ?? 0}
+          icon={<Users className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Providers"
+          value={m?.totalProviders ?? 0}
+          icon={<Briefcase className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Gross Revenue"
+          value={formatCurrency(m?.grossRevenue ?? 0)}
+          icon={<DollarSign className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Platform Commissions"
+          value={formatCurrency(m?.platformCommissions ?? 0)}
+          icon={<Percent className="h-4 w-4" />}
+          highlight
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <Settings className="h-4 w-4 text-primary" /> Platform &amp; Homepage Settings
@@ -238,7 +234,7 @@ export function AdminPanel() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <FolderPlus className="h-4 w-4 text-primary" /> Dynamic Categories
@@ -278,7 +274,7 @@ export function AdminPanel() {
         </Card>
       </div>
 
-      <Card>
+      <Card className="rounded-2xl border-border/80 shadow-xs">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Briefcase className="h-5 w-5 text-primary" /> Service Moderation
@@ -324,7 +320,7 @@ export function AdminPanel() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="rounded-2xl border-border/80 shadow-xs">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" /> User &amp; Provider Management

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Calendar, CreditCard, Check, X, Star } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -139,7 +140,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
 
   if (loading) {
     return (
-      <Card>
+      <Card className="rounded-2xl border-border/80 shadow-xs">
         <CardHeader>
           <Skeleton className="h-6 w-44" />
         </CardHeader>
@@ -153,7 +154,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   }
 
   return (
-    <Card>
+    <Card className="rounded-2xl border-border/80 shadow-xs">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Calendar className="h-5 w-5 text-primary" />
@@ -168,9 +169,11 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
       </CardHeader>
       <CardContent>
         {bookings.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">
-            No bookings found yet.
-          </p>
+          <EmptyStateCard
+            icon={<Calendar className="h-6 w-6" />}
+            title="No bookings found yet"
+            description="Your scheduled bookings and status updates will appear here."
+          />
         ) : (
           <div className="overflow-x-auto">
             <Table>

@@ -19,6 +19,7 @@ import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
+import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -183,9 +184,11 @@ export default async function HomePage() {
             </div>
 
             {services.length === 0 ? (
-              <Card className="p-10 text-center text-muted-foreground">
-                No services published yet.
-              </Card>
+              <EmptyStateCard
+                icon={<Sparkles className="h-6 w-6" />}
+                title="No services published yet"
+                description="Check back soon as verified local professionals join Crescent."
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                 {services.map((service) => (
@@ -205,7 +208,7 @@ export default async function HomePage() {
         {/* Contrasting CTA Banner */}
         <section className="pb-16">
           <div className="container mx-auto px-4">
-            <Card className="bg-primary text-primary-foreground border-0 shadow-md">
+            <Card className="py-0 rounded-2xl bg-primary text-primary-foreground border-0 shadow-md overflow-hidden">
               <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-6 p-8 md:p-10">
                 <div className="space-y-2 max-w-xl">
                   <Badge className="bg-accent text-accent-foreground border-0">

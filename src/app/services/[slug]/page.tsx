@@ -7,6 +7,7 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { BookingWidget } from "@/components/booking-widget";
 import { MessageProviderButton } from "@/components/message-provider-button";
+import { ServiceCard } from "@/components/service-card";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -57,6 +58,30 @@ export default async function ServiceDetailPage({
     notFound();
   }
 
+  const relatedServices = await prisma.service
+    .findMany({
+      where: {
+        status: "PUBLISHED",
+        categoryId: service.categoryId,
+        id: { not: service.id },
+      },
+      orderBy: [{ ratingAvg: "desc" }, { createdAt: "desc" }],
+      take: 4,
+      include: {
+        category: { select: { name: true, slug: true } },
+        provider: {
+          select: {
+            id: true,
+            name: true,
+            businessName: true,
+            avatarUrl: true,
+            isVerifiedProvider: true,
+          },
+        },
+      },
+    })
+    .catch(() => []);
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar user={user} />
@@ -81,7 +106,7 @@ export default async function ServiceDetailPage({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#FD2692]/15 via-muted to-[#0A67F2]/15">
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/15 via-muted to-accent/40">
                   <span className="text-lg font-semibold text-muted-foreground">
                     {service.category.name}
                   </span>
@@ -109,7 +134,7 @@ export default async function ServiceDetailPage({
             </div>
 
             {/* Description */}
-            <Card>
+            <Card className="rounded-2xl border-border/80 shadow-xs">
               <CardHeader>
                 <CardTitle>Service Overview</CardTitle>
               </CardHeader>
@@ -135,7 +160,7 @@ export default async function ServiceDetailPage({
             </Card>
 
             {/* Provider Card */}
-            <Card>
+            <Card className="rounded-2xl border-border/80 shadow-xs">
               <CardHeader>
                 <CardTitle>About the Provider</CardTitle>
               </CardHeader>
@@ -156,7 +181,7 @@ export default async function ServiceDetailPage({
                         {service.provider.businessName || service.provider.name}
                       </Link>
                       {service.provider.isVerifiedProvider && (
-                        <ShieldCheck className="h-4 w-4 text-[#0A67F2]" />
+                        <ShieldCheck className="h-4 w-4 text-primary" />
                       )}
                     </div>
                     <p className="text-sm text-muted-foreground">
@@ -193,7 +218,7 @@ export default async function ServiceDetailPage({
             </Card>
 
             {/* Reviews */}
-            <Card>
+            <Card className="rounded-2xl border-border/80 shadow-xs">
               <CardHeader>
                 <CardTitle>Customer Reviews ({service.reviews.length})</CardTitle>
               </CardHeader>
@@ -253,6 +278,25 @@ export default async function ServiceDetailPage({
             />
           </div>
         </div>
+
+        {relatedServices.length > 0 && (
+          <section className="mt-14 space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight">Related Services</h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                More top-rated {service.category.name} services on Crescent
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {relatedServices.map((rel) => (
+                <ServiceCard
+                  key={rel.id}
+                  service={{ ...rel, price: Number(rel.price) }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
       <Footer />

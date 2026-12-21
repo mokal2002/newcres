@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Wallet, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { Wallet, ArrowUpRight, CheckCircle2, DollarSign, Percent, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatCard } from "@/components/cards/stat-card";
+import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -87,35 +89,30 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Gross Revenue</p>
-            <p className="text-2xl font-bold mt-1">{formatCurrency(summary?.totalGross ?? 0)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Platform Fees</p>
-            <p className="text-2xl font-bold mt-1">{formatCurrency(summary?.totalFees ?? 0)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Available Balance</p>
-            <p className="text-2xl font-bold text-success mt-1">
-              {formatCurrency(summary?.availableBalance ?? 0)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-xs text-muted-foreground">Total Paid Out</p>
-            <p className="text-2xl font-bold mt-1">{formatCurrency(summary?.totalPaidOut ?? 0)}</p>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Gross Revenue"
+          value={formatCurrency(summary?.totalGross ?? 0)}
+          icon={<DollarSign className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Platform Fees"
+          value={formatCurrency(summary?.totalFees ?? 0)}
+          icon={<Percent className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Available Balance"
+          value={formatCurrency(summary?.availableBalance ?? 0)}
+          icon={<TrendingUp className="h-4 w-4" />}
+          highlight
+        />
+        <StatCard
+          label="Total Paid Out"
+          value={formatCurrency(summary?.totalPaidOut ?? 0)}
+          icon={<Wallet className="h-4 w-4" />}
+        />
       </div>
 
-      <Card>
+      <Card className="rounded-2xl border-border/80 shadow-xs">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2">
             <Wallet className="h-5 w-5 text-primary" /> Payout History
@@ -133,7 +130,11 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
         </CardHeader>
         <CardContent>
           {!data?.payouts.length ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">No payouts yet.</p>
+            <EmptyStateCard
+              icon={<Wallet className="h-6 w-6" />}
+              title="No payouts yet"
+              description="Completed earnings and payout requests will appear here."
+            />
           ) : (
             <Table>
               <TableHeader>

@@ -106,7 +106,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card className="rounded-2xl border-border/80 shadow-xs">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <UserIcon className="h-5 w-5 text-primary" /> Profile Settings
@@ -160,7 +160,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
       </Card>
 
       {(user.role === "PROVIDER" || user.role === "ADMIN") && (
-        <Card>
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" /> Staff Management

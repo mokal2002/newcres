@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell, CheckCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
@@ -49,7 +50,7 @@ export function NotificationsPanel() {
   }
 
   return (
-    <Card>
+    <Card className="rounded-2xl border-border/80 shadow-xs">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2">
           <Bell className="h-5 w-5 text-primary" /> Notifications
@@ -63,9 +64,11 @@ export function NotificationsPanel() {
       </CardHeader>
       <CardContent>
         {items.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">
-            No notifications yet.
-          </p>
+          <EmptyStateCard
+            icon={<Bell className="h-6 w-6" />}
+            title="No notifications yet"
+            description="Booking confirmations, messages, and payout updates will show up here."
+          />
         ) : (
           <div className="divide-y">
             {items.map((n) => (

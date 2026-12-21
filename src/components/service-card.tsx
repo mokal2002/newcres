@@ -72,7 +72,11 @@ export function ServiceCard({
   initialFavorited?: boolean;
 }) {
   const [favorited, setFavorited] = useState(initialFavorited);
-  const coverImage = service.gallery?.[0] || getServicePhoto(service.slug, service.category.slug);
+  const [imgError, setImgError] = useState(false);
+  const coverImage =
+    !imgError && service.gallery?.[0]
+      ? service.gallery[0]
+      : getServicePhoto(service.slug, service.category.slug);
 
   async function toggleFavorite(e: React.MouseEvent) {
     e.preventDefault();
@@ -94,23 +98,31 @@ export function ServiceCard({
   }
 
   return (
-    <Card className="group overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex flex-col">
-      <Link
-        href={`/services/${service.slug}`}
-        className="relative block aspect-[16/10] overflow-hidden bg-muted"
-      >
-        <img
-          src={coverImage}
-          alt={service.title}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-        />
+    <Card className="group py-0 gap-0 overflow-hidden rounded-2xl border-border/80 bg-card shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-primary/30 flex flex-col">
+      {/* Inset Rounded Image Container */}
+      <div className="p-2.5 pb-0 relative">
+        <Link
+          href={`/services/${service.slug}`}
+          className="relative block aspect-[16/10] overflow-hidden rounded-xl bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <img
+            src={coverImage}
+            alt={service.title}
+            onError={() => setImgError(true)}
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/10 pointer-events-none" />
+        </Link>
 
-        <div className="absolute left-3 top-3 flex items-center gap-1.5">
-          <Badge variant="secondary" className="bg-card/95 text-card-foreground backdrop-blur-sm shadow-xs">
+        <div className="absolute left-5 top-5 flex items-center gap-1.5 pointer-events-none">
+          <Badge
+            variant="secondary"
+            className="bg-card/95 text-card-foreground backdrop-blur-md shadow-xs border-0 text-[11px] font-medium"
+          >
             {service.category.name}
           </Badge>
           {service.instantBooking && (
-            <Badge className="bg-accent text-accent-foreground border-0 gap-1 shadow-xs">
+            <Badge className="bg-accent/95 text-accent-foreground backdrop-blur-md border-0 gap-1 shadow-xs text-[11px] font-medium">
               <Zap className="h-3 w-3" />
               Instant
             </Badge>
@@ -123,64 +135,72 @@ export function ServiceCard({
           variant="secondary"
           onClick={toggleFavorite}
           aria-label="Toggle favorite"
-          className="absolute right-3 top-3 h-8 w-8 rounded-full bg-card/90 text-muted-foreground hover:text-destructive backdrop-blur-sm shadow-xs"
+          className="absolute right-5 top-5 h-8 w-8 rounded-full bg-card/90 text-muted-foreground hover:bg-card hover:text-destructive backdrop-blur-md shadow-xs transition-colors"
         >
           <Heart className={`h-4 w-4 ${favorited ? "fill-destructive text-destructive" : ""}`} />
         </Button>
-      </Link>
+      </div>
 
-      <CardContent className="p-4 flex-1 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <div className="flex items-center gap-1.5 truncate">
-            <Avatar className="h-5 w-5">
+      {/* Content Section */}
+      <CardContent className="px-4 pt-3.5 pb-3 flex-1 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Avatar className="h-5 w-5 border border-border/60">
               <AvatarImage src={service.provider.avatarUrl || "/images/avatar-50.jpg"} />
-              <AvatarFallback className="text-[10px] bg-secondary text-secondary-foreground">
+              <AvatarFallback className="text-[10px] bg-secondary text-secondary-foreground font-semibold">
                 {service.provider.name.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="truncate font-medium text-foreground">
+            <span className="truncate font-medium text-muted-foreground">
               {service.provider.businessName || service.provider.name}
             </span>
             {service.provider.isVerifiedProvider && (
               <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
             )}
           </div>
-          <span className="flex items-center gap-1 font-medium text-foreground shrink-0">
+          <div className="flex items-center gap-1 shrink-0 font-medium text-foreground">
             <Star className="h-3.5 w-3.5 fill-warning text-warning" />
             <span>{service.ratingAvg > 0 ? service.ratingAvg.toFixed(1) : "4.9"}</span>
             {service.ratingCount > 0 && (
               <span className="text-muted-foreground font-normal">({service.ratingCount})</span>
             )}
-          </span>
+          </div>
         </div>
 
         <Link
           href={`/services/${service.slug}`}
-          className="font-semibold text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors"
+          className="font-semibold text-[15px] leading-snug line-clamp-2 text-foreground group-hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
         >
           {service.title}
         </Link>
 
         {service.city && (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground mt-auto">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-auto pt-0.5">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary/80" />
             <span className="truncate">{service.city}</span>
           </div>
         )}
       </CardContent>
 
-      <CardFooter className="border-t px-4 py-3 flex items-center justify-between bg-muted/30">
-        <div>
-          <span className="text-base font-bold text-foreground">
-            {formatCurrency(service.price)}
+      {/* Seamless Footer */}
+      <CardFooter className="px-4 pb-4 pt-2 flex items-center justify-between gap-3">
+        <div className="flex flex-col">
+          <span className="text-[11px] text-muted-foreground leading-none mb-0.5">
+            {service.priceType === "STARTING_FROM" ? "Starting from" : "Fixed rate"}
           </span>
-          {service.priceType === "HOURLY" && (
-            <span className="text-xs text-muted-foreground"> /hr</span>
-          )}
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg font-bold tracking-tight text-foreground">
+              {formatCurrency(service.price)}
+            </span>
+            {service.priceType === "HOURLY" && (
+              <span className="text-xs text-muted-foreground">/hr</span>
+            )}
+          </div>
         </div>
-        <Button size="sm" asChild className="gap-1">
+        <Button size="sm" asChild className="rounded-full px-4 gap-1.5 shadow-xs group/btn">
           <Link href={`/services/${service.slug}`}>
-            Book <ArrowRight className="h-3.5 w-3.5" />
+            Book Now
+            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
           </Link>
         </Button>
       </CardFooter>

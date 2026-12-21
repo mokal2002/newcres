@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
+import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -104,8 +105,8 @@ export default async function ServicesPage({
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Filters Sidebar */}
           <aside className="lg:col-span-1">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+            <Card className="py-0 gap-0 rounded-2xl border-border/80 shadow-xs sticky top-24">
+              <CardHeader className="flex-row items-center justify-between space-y-0 px-5 py-4">
                 <CardTitle className="flex items-center gap-2 text-sm font-semibold">
                   <SlidersHorizontal className="h-4 w-4 text-primary" />
                   Filters
@@ -115,7 +116,7 @@ export default async function ServicesPage({
                 </Button>
               </CardHeader>
               <Separator />
-              <CardContent className="pt-5">
+              <CardContent className="p-5">
                 <form method="GET" action="/services" className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="f-q" className="text-xs text-muted-foreground">
@@ -223,15 +224,16 @@ export default async function ServicesPage({
           {/* Results Grid */}
           <div className="lg:col-span-3 space-y-6">
             {services.length === 0 ? (
-              <Card className="p-12 text-center space-y-3">
-                <p className="text-lg font-semibold">No services match your filters</p>
-                <p className="text-sm text-muted-foreground">
-                  Try clearing some filters or searching a different keyword.
-                </p>
-                <Button variant="outline" asChild>
-                  <Link href="/services">Clear Filters</Link>
-                </Button>
-              </Card>
+              <EmptyStateCard
+                icon={<Search className="h-6 w-6" />}
+                title="No services match your filters"
+                description="Try clearing some filters or searching a different keyword."
+                action={
+                  <Button variant="outline" asChild>
+                    <Link href="/services">Clear Filters</Link>
+                  </Button>
+                }
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
                 {services.map((service) => (

@@ -1,17 +1,9 @@
 import Link from "next/link";
-import { Sparkles, ArrowRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
-import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { CategoryCard } from "@/components/cards/category-card";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -48,27 +40,13 @@ export default async function CategoriesPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {categories.map((cat) => (
-            <Card key={cat.id} className="flex flex-col justify-between hover:shadow-md transition-shadow">
-              <CardHeader className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-foreground">
-                    <Sparkles className="h-5 w-5" />
-                  </div>
-                  <Badge variant="secondary">{cat._count.services} services</Badge>
-                </div>
-                <CardTitle className="text-lg">{cat.name}</CardTitle>
-                <CardDescription className="line-clamp-2">
-                  {cat.description || `Browse verified ${cat.name} specialists near you.`}
-                </CardDescription>
-              </CardHeader>
-              <CardFooter className="pt-0">
-                <Button variant="ghost" size="sm" asChild className="px-0 gap-1.5">
-                  <Link href={`/categories/${cat.slug}`}>
-                    Browse {cat.name} <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </CardFooter>
-            </Card>
+            <CategoryCard
+              key={cat.id}
+              name={cat.name}
+              slug={cat.slug}
+              description={cat.description}
+              serviceCount={cat._count.services}
+            />
           ))}
         </div>
       </main>
