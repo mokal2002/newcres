@@ -197,6 +197,23 @@ async function main() {
   }
   pass("All sampled Super Admin UI routes return HTTP 200 for SUPER_ADMIN");
 
+  // 8. Public registration cannot create ADMIN or SUPER_ADMIN
+  for (const forbiddenRole of ["ADMIN", "SUPER_ADMIN"]) {
+    const regRes = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: `qa-evil-${forbiddenRole.toLowerCase()}@qa.crescent.local`,
+        password: "QaPassword123!",
+        firstName: "Evil",
+        lastName: "Actor",
+        role: forbiddenRole,
+      }),
+    });
+    assert.equal(regRes.status, 400, `Public registration must reject role=${forbiddenRole}`);
+  }
+  pass("Public registration rejects ADMIN and SUPER_ADMIN role escalation (400)");
+
   console.log(`\nALL ADMIN & SUPER ADMIN CHECKS PASSED (${passed}/${passed})`);
 }
 

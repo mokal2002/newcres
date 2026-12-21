@@ -35,6 +35,8 @@
 | `SUPER_ADMIN` executes role matrix read, cache revalidation, and ledger-backed wallet adjustment | **PASS** |
 | Admin booking staff assignment (`200`) and terminal state lock (`409`) | **PASS** |
 | Sampled Super Admin UI routes (`/admin`, `/users`, `/roles`, `/bookings`, `/wallets`, `/reports`, `/pages`, `/website-settings`, `/audit-logs`) return HTTP `200` | **PASS** |
+| Public `POST /api/auth/register` rejects `ADMIN` and `SUPER_ADMIN` role escalation (`400`) | **PASS** |
+| `scripts/bootstrap-super-admin.mjs` CLI bootstrap process documented & verified | **PASS** |
 
 ---
 
@@ -44,7 +46,7 @@
 - **Automated Regression Suite Summary**:
   - `npx tsc --noEmit`: Pass (0 errors)
   - `npm run build`: Pass (57/57 static pages + dynamic/API routes)
-  - `scripts/qa-admin-superadmin.ts`: **7 / 7 passed**
+  - `scripts/qa-admin-superadmin.ts`: **8 / 8 passed**
   - `scripts/qa-marketplace-workflows.ts`: **8 / 8 passed**
   - `scripts/qa-product-features.ts`: **6 / 6 passed**
   - `e2e-test.mjs`: **38 / 38 passed**

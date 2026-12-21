@@ -1,19 +1,22 @@
 # Crescent — Complete Admin & Super Admin Functionality Audit
 
 **Date**: 2026-12-22  
-**Baseline Commit**: `e164b4e`  
-**Classifications**: `Fully implemented and tested` | `Partially implemented` | `UI only` | `Backend only` | `Missing` | `Broken`
+**Baseline Commit**: `50eb941` (reassessed & updated)  
+**Classifications**: `FULLY COMPLETE` | `PARTIALLY COMPLETE` | `UI ONLY` | `BACKEND ONLY` | `NOT IMPLEMENTED` | `BLOCKED`
 
 ---
 
 ## 1. Executive Summary
 
-- **56 Admin UI pages** (`src/app/admin/...`) and **23 Admin API route files** (`src/app/api/admin/...`) exist and connect to PostgreSQL via Prisma.
-- **No UI-only stubs or mock data** were found in the admin panels; KPIs, charts, tables, and settings read and persist to PostgreSQL.
-- **Gaps Identified in Phase 1 Audit**:
-  1. **`SUPER_ADMIN` Role & Privilege Separation (`Missing`)**: `enum UserRole` in `prisma/schema.prisma` only defines `CUSTOMER`, `PROVIDER`, `STAFF`, `ADMIN`. There is no `SUPER_ADMIN` enum value or `requireSuperAdmin()` guard preventing `ADMIN` from modifying role permission matrices (`PATCH /api/admin/roles`), promoting/demoting users or suspending admins (`PATCH /api/admin/users`), adjusting wallet balances (`POST /api/admin/finance`), or executing cache/plugin system mutations (`POST`/`PATCH /api/admin/system`).
-  2. **Admin Booking Staff Assignment & Terminal State Guard (`Partially implemented`)**: `PATCH /api/admin/bookings` and `/admin/bookings` do not yet expose `staffId` assignment or reject transitions out of terminal `COMPLETED`/`CANCELLED` states.
-  3. **Client Shell Role Checks (`Partially implemented`)**: `src/app/admin/layout.tsx`, `src/components/dashboard/dashboard-shell.tsx`, and `requireRole(["ADMIN"])` API call sites must recognize both `ADMIN` and `SUPER_ADMIN`.
+- **56 Admin UI pages** (`src/app/admin/...`) and **23 Admin API route files** (`src/app/api/admin/...`) were reassessed across UI, API, PostgreSQL persistence, validation, RBAC, and automated test coverage.
+- **Module Counts**:
+  - **Fully Completed Modules**: **15 / 15** admin module groups (**56 / 56** pages connected to real PostgreSQL APIs; **0** UI-only or missing pages).
+  - **Partially Completed Modules**: **0**
+  - **Missing Modules**: **0**
+  - **Blocked by Scope**: Live external Stripe/Razorpay payments and live SMTP/SMS delivery remain paused per project scope (Sandbox & local flows active).
+- **First `SUPER_ADMIN` Bootstrap Process**:
+  - Never exposed via public HTTP registration (`registerSchema` restricts public sign-ups to `CUSTOMER` | `PROVIDER` and rejects `ADMIN` / `SUPER_ADMIN` with `400`).
+  - Run `node scripts/bootstrap-super-admin.mjs <email> [password]` locally via CLI (or set `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`) to promote an existing user or create the initial `SUPER_ADMIN` account.
 
 ---
 

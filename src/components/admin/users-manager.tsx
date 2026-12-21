@@ -185,6 +185,26 @@ export function UsersManager({
                         {formatDate(u.createdAt)}
                       </TableCell>
                       <TableCell className="text-right space-x-1.5 whitespace-nowrap">
+                        {!roleFilter && (
+                          <select
+                            aria-label={`Role for ${u.email}`}
+                            value={u.role}
+                            onChange={(e) =>
+                              updateUser(
+                                u.id,
+                                { role: e.target.value },
+                                `Role updated to ${e.target.value}`
+                              )
+                            }
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                          >
+                            <option value="CUSTOMER">CUSTOMER</option>
+                            <option value="PROVIDER">PROVIDER</option>
+                            <option value="STAFF">STAFF</option>
+                            <option value="ADMIN">ADMIN</option>
+                            <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                          </select>
+                        )}
                         {u.role === "PROVIDER" && (
                           <Button
                             size="sm"

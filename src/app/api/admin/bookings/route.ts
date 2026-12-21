@@ -76,7 +76,15 @@ export async function GET(request: Request) {
         include: {
           service: { select: { id: true, title: true, slug: true } },
           customer: { select: { id: true, name: true, email: true } },
-          provider: { select: { id: true, name: true, businessName: true } },
+          provider: {
+            select: {
+              id: true,
+              name: true,
+              businessName: true,
+              staffMembers: { select: { id: true, name: true, role: true } },
+            },
+          },
+          staff: { select: { id: true, name: true, role: true } },
           payments: { select: { id: true, method: true, status: true, amount: true } },
         },
       }),

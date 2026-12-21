@@ -39,7 +39,13 @@ interface AdminBookingRow {
   createdAt: string;
   service: { id: string; title: string; slug: string };
   customer: { id: string; name: string; email: string };
-  provider: { id: string; name: string; businessName: string | null };
+  provider: {
+    id: string;
+    name: string;
+    businessName: string | null;
+    staffMembers?: { id: string; name: string; role: string }[];
+  };
+  staff?: { id: string; name: string; role: string } | null;
 }
 
 export default function AdminBookingsPage() {
@@ -86,6 +92,22 @@ export default function AdminBookingsPage() {
       return;
     }
     toast.success(`Booking updated to ${nextStatus}`);
+    setDetail(null);
+    load();
+  }
+
+  async function assignStaff(bookingId: string, staffId: string) {
+    const res = await fetch("/api/admin/bookings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId, staffId: staffId || null }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toast.error(d.error || "Failed to assign staff");
+      return;
+    }
+    toast.success(staffId ? "Staff assigned to booking" : "Staff unassigned");
     setDetail(null);
     load();
   }
@@ -260,6 +282,12 @@ export default function AdminBookingsPage() {
                   <span className="text-muted-foreground">Provider</span>
                   <span>{detail.provider.businessName || detail.provider.name}</span>
                 </div>
+                {detail.staff && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Assigned Staff</span>
+                    <span>{detail.staff.name} ({detail.staff.role})</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Total Paid</span>
                   <span className="font-semibold">{formatCurrency(detail.totalPrice)}</span>
@@ -280,6 +308,26 @@ export default function AdminBookingsPage() {
                   <p className="text-xs text-muted-foreground">{detail.notes}</p>
                 </div>
               )}
+
+              {detail.status !== "COMPLETED" &&
+                detail.status !== "CANCELLED" &&
+                (detail.provider.staffMembers?.length || 0) > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-border/60">
+                    <p className="text-xs font-semibold">Assign Provider Staff</p>
+                    <select
+                      value={detail.staff?.id || ""}
+                      onChange={(e) => assignStaff(detail.id, e.target.value)}
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs"
+                    >
+                      <option value="">Unassigned</option>
+                      {detail.provider.staffMembers!.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name} ({st.role})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
               <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
                 {detail.paymentStatus === "PAID" && detail.status !== "COMPLETED" && (
