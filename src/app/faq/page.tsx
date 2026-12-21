@@ -1,31 +1,56 @@
+import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 export const dynamic = "force-dynamic";
 
-const FAQS = [
+const DEFAULT_FAQS = [
   {
-    q: "How do I book a service on Crescent?",
-    a: "Browse our service categories or search by keyword and location, select a provider, pick your preferred date and time slot, and confirm your booking.",
+    id: "f1",
+    question: "How do I book a service on Crescent?",
+    answer:
+      "Browse our service categories or search by keyword and location, select a provider, pick your preferred date and time slot, and confirm your booking.",
+    category: "Bookings",
   },
   {
-    q: "What is Instant Booking vs Request Booking?",
-    a: "Instant Booking services are immediately approved for payment. Request Booking services are reviewed by the provider before you are asked to pay.",
+    id: "f2",
+    question: "What is Instant Booking vs Request Booking?",
+    answer:
+      "Instant Booking services are immediately approved for payment. Request Booking services are reviewed by the provider before you are asked to pay.",
+    category: "Bookings",
   },
   {
-    q: "How do providers get paid?",
-    a: "Providers earn net revenue (booking total minus the platform commission) in their Crescent Wallet and can request payouts directly from their dashboard.",
+    id: "f3",
+    question: "How do providers get paid?",
+    answer:
+      "Providers earn net revenue (booking total minus the platform commission) in their Crescent Wallet and can request payouts directly from their dashboard.",
+    category: "Providers",
   },
   {
-    q: "Can I cancel a booking?",
-    a: "Yes, customers can cancel pending or upcoming bookings directly from the Bookings tab in their Customer Dashboard.",
+    id: "f4",
+    question: "Can I cancel or reschedule a booking?",
+    answer:
+      "Yes, customers can reschedule or cancel upcoming bookings directly from the Bookings tab in their Customer Dashboard.",
+    category: "Bookings",
   },
 ];
 
 export default async function FaqPage() {
-  const user = await getSessionUser();
+  const [user, dbFaqs] = await Promise.all([
+    getSessionUser(),
+    prisma.faqItem
+      .findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+      })
+      .catch(() => []),
+  ]);
+
+  const faqs = dbFaqs.length > 0 ? dbFaqs : DEFAULT_FAQS;
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar user={user} />
@@ -37,12 +62,15 @@ export default async function FaqPage() {
           </p>
         </div>
         <div className="space-y-4">
-          {FAQS.map((item) => (
-            <Card key={item.q}>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">{item.q}</CardTitle>
+          {faqs.map((item) => (
+            <Card key={item.id} className="rounded-2xl border-border/80 shadow-xs">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-base">{item.question}</CardTitle>
+                <Badge variant="secondary" className="text-[10px] shrink-0">
+                  {item.category}
+                </Badge>
               </CardHeader>
-              <CardContent className="text-sm text-muted-foreground">{item.a}</CardContent>
+              <CardContent className="text-sm text-muted-foreground">{item.answer}</CardContent>
             </Card>
           ))}
         </div>

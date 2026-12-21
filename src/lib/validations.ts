@@ -52,9 +52,11 @@ export const bookingStatusSchema = z.object({
     "COMPLETED",
     "CANCELLED",
     "EXPIRED",
-  ]),
+  ]).optional(),
   cancellationReason: z.string().max(500).optional(),
   staffId: z.string().optional(),
+  startDate: z.string().optional(),
+  timeSlot: z.string().max(40).optional(),
 });
 
 export const reviewCreateSchema = z.object({

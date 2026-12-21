@@ -26,9 +26,13 @@ interface ServiceItem {
   slug: string;
   description: string;
   price: string | number;
+  priceType?: "FIXED" | "HOURLY" | "STARTING_FROM";
+  durationMinutes?: number;
   status: string;
+  address?: string | null;
   city: string | null;
   instantBooking: boolean;
+  includes?: string[];
   gallery?: string[];
   category: { id: string; name: string };
 }
@@ -50,8 +54,12 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("75");
+  const [priceType, setPriceType] = useState<"FIXED" | "HOURLY" | "STARTING_FROM">("FIXED");
+  const [durationMinutes, setDurationMinutes] = useState("60");
   const [categoryId, setCategoryId] = useState("");
+  const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
+  const [includesText, setIncludesText] = useState("");
   const [instantBooking, setInstantBooking] = useState(true);
   const [galleryUrl, setGalleryUrl] = useState("");
 
@@ -86,7 +94,11 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     setTitle("");
     setDescription("");
     setPrice("75");
+    setPriceType("FIXED");
+    setDurationMinutes("60");
+    setAddress("");
     setCity("");
+    setIncludesText("");
     setInstantBooking(true);
     setGalleryUrl("");
     if (categories[0]) setCategoryId(categories[0].id);
@@ -98,8 +110,12 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     setTitle(s.title);
     setDescription(s.description);
     setPrice(String(s.price));
+    setPriceType(s.priceType || "FIXED");
+    setDurationMinutes(String(s.durationMinutes || 60));
     setCategoryId(s.category.id);
+    setAddress(s.address || "");
     setCity(s.city || "");
+    setIncludesText((s.includes || []).join(", "));
     setInstantBooking(s.instantBooking);
     setGalleryUrl(s.gallery?.[0] || "");
     setOpen(true);
@@ -134,9 +150,16 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
         title,
         description,
         price: Number(price),
+        priceType,
+        durationMinutes: Number(durationMinutes || 60),
         categoryId,
+        address: address || undefined,
         city,
         instantBooking,
+        includes: includesText
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
         gallery: galleryUrl ? [galleryUrl] : [],
       };
 
@@ -273,13 +296,59 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="srv-ptype">Pricing Type</Label>
+                  <select
+                    id="srv-ptype"
+                    value={priceType}
+                    onChange={(e) => setPriceType(e.target.value as "FIXED" | "HOURLY" | "STARTING_FROM")}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                  >
+                    <option value="FIXED">Fixed</option>
+                    <option value="HOURLY">Hourly</option>
+                    <option value="STARTING_FROM">Starting From</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="srv-dur">Duration (mins)</Label>
+                  <Input
+                    id="srv-dur"
+                    type="number"
+                    min={15}
+                    step={15}
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="srv-city">City / Service Area</Label>
+                  <Input
+                    id="srv-city"
+                    placeholder="e.g. London, UK"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="srv-addr">Address (optional)</Label>
+                  <Input
+                    id="srv-addr"
+                    placeholder="Street / neighborhood"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                  />
+                </div>
+              </div>
               <div className="space-y-1.5">
-                <Label htmlFor="srv-city">City / Service Area</Label>
+                <Label htmlFor="srv-inc">What&apos;s Included (comma-separated)</Label>
                 <Input
-                  id="srv-city"
-                  placeholder="e.g. London, UK"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  id="srv-inc"
+                  placeholder="Eco supplies, Post-clean check"
+                  value={includesText}
+                  onChange={(e) => setIncludesText(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">

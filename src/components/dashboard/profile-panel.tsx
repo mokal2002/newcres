@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { User as UserIcon, Users, Plus, Trash2 } from "lucide-react";
+import { User as UserIcon, Users, Plus, Trash2, KeyRound, ShieldCheck, UserX } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,9 +17,11 @@ interface ProfileUser {
   lastName: string | null;
   phone: string | null;
   bio: string | null;
+  address?: string | null;
   city: string | null;
   country: string | null;
   businessName: string | null;
+  isVerifiedProvider?: boolean;
   role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN";
 }
 
@@ -26,10 +29,24 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
   const [firstName, setFirstName] = useState(user.firstName || "");
   const [lastName, setLastName] = useState(user.lastName || "");
   const [phone, setPhone] = useState(user.phone || "");
+  const [address, setAddress] = useState(user.address || "");
   const [city, setCity] = useState(user.city || "");
+  const [country, setCountry] = useState(user.country || "");
   const [businessName, setBusinessName] = useState(user.businessName || "");
   const [bio, setBio] = useState(user.bio || "");
   const [saving, setSaving] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPw, setChangingPw] = useState(false);
+
+  const [verStatus, setVerStatus] = useState<{ isVerifiedProvider: boolean; requests: { id: string; status: string; documentType: string }[] } | null>(null);
+  const [docType, setDocType] = useState("ID_CARD");
+  const [docUrl, setDocUrl] = useState("");
+  const [docNotes, setDocNotes] = useState("");
+
+  const [delReason, setDelReason] = useState("");
+  const [delRequests, setDelRequests] = useState<{ id: string; status: string; reason: string | null }[]>([]);
 
   const [staff, setStaff] = useState<{ id: string; name: string; email?: string | null; role: string | null; userId?: string | null }[]>([]);
   const [staffName, setStaffName] = useState("");
@@ -42,6 +59,16 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
       fetch("/api/staff")
         .then((r) => (r.ok ? r.json() : { staff: [] }))
         .then((d) => setStaff(d.staff || []));
+    }
+    if (user.role === "PROVIDER") {
+      fetch("/api/provider/verification")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setVerStatus(d));
+    }
+    if (user.role !== "ADMIN") {
+      fetch("/api/account/deletion-request")
+        .then((r) => (r.ok ? r.json() : { requests: [] }))
+        .then((d) => setDelRequests(d.requests || []));
     }
   }, [user.role]);
 
@@ -56,7 +83,9 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
           firstName,
           lastName,
           phone,
+          address,
           city,
+          country,
           businessName: user.role === "PROVIDER" ? businessName : undefined,
           bio,
         }),
@@ -69,6 +98,65 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setChangingPw(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        toast.error(d.error || "Password update failed");
+        return;
+      }
+      toast.success("Password updated successfully");
+      setCurrentPassword("");
+      setNewPassword("");
+    } finally {
+      setChangingPw(false);
+    }
+  }
+
+  async function submitVerification(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/provider/verification", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentType: docType, documentUrl: docUrl, notes: docNotes }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toast.error(d.error || "Verification submission failed");
+      return;
+    }
+    toast.success("Verification documents submitted for review");
+    setDocUrl("");
+    setDocNotes("");
+    fetch("/api/provider/verification").then((r) => {
+      if (r.ok) r.json().then(setVerStatus);
+    });
+  }
+
+  async function submitDeletion(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/account/deletion-request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: delReason }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toast.error(d.error || "Could not submit deletion request");
+      return;
+    }
+    toast.success("Account deletion request submitted");
+    setDelReason("");
+    setDelRequests((prev) => [d.request, ...prev]);
   }
 
   async function addStaff(e: React.FormEvent) {
@@ -136,7 +224,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="p-phone">Phone</Label>
                 <Input id="p-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -145,6 +233,15 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
                 <Label htmlFor="p-city">City</Label>
                 <Input id="p-city" value={city} onChange={(e) => setCity(e.target.value)} />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="p-country">Country</Label>
+                <Input id="p-country" value={country} onChange={(e) => setCountry(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="p-addr">Street Address</Label>
+              <Input id="p-addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="123 High Street" />
             </div>
 
             <div className="space-y-1.5">
@@ -218,6 +315,115 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
                 </div>
               ))}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {user.role === "PROVIDER" && (
+        <Card className="rounded-2xl border-border/80 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-primary" /> Provider Verification
+            </CardTitle>
+            <Badge variant={verStatus?.isVerifiedProvider ? "default" : "secondary"}>
+              {verStatus?.isVerifiedProvider ? "Verified Pro" : "Unverified"}
+            </Badge>
+          </CardHeader>
+          <CardContent className="space-y-4 max-w-2xl">
+            {verStatus?.requests?.[0] && (
+              <p className="text-xs text-muted-foreground">
+                Latest submission ({verStatus.requests[0].documentType}):{" "}
+                <strong className="text-foreground">{verStatus.requests[0].status}</strong>
+              </p>
+            )}
+            {!verStatus?.isVerifiedProvider && (
+              <form onSubmit={submitVerification} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <select
+                    value={docType}
+                    onChange={(e) => setDocType(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="ID_CARD">Government ID</option>
+                    <option value="PASSPORT">Passport</option>
+                    <option value="BUSINESS_LICENSE">Business License</option>
+                    <option value="INSURANCE">Liability Insurance</option>
+                  </select>
+                  <Input
+                    required
+                    placeholder="Document URL or reference"
+                    value={docUrl}
+                    onChange={(e) => setDocUrl(e.target.value)}
+                  />
+                </div>
+                <Input
+                  placeholder="Notes for reviewer (optional)"
+                  value={docNotes}
+                  onChange={(e) => setDocNotes(e.target.value)}
+                />
+                <Button type="submit" size="sm">Submit Verification</Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="rounded-2xl border-border/80 shadow-xs">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-primary" /> Change Password
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={changePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
+            <Input
+              type="password"
+              required
+              placeholder="Current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+            <Input
+              type="password"
+              required
+              minLength={8}
+              placeholder="New password (min 8)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Button type="submit" disabled={changingPw}>
+              {changingPw ? "Updating..." : "Update Password"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {user.role !== "ADMIN" && (
+        <Card className="rounded-2xl border-border/80 shadow-xs">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <UserX className="h-5 w-5" /> Request Account Deletion
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 max-w-2xl">
+            {delRequests.some((r) => r.status === "PENDING") ? (
+              <p className="text-xs text-muted-foreground">
+                Your account deletion request is currently <strong>PENDING</strong> admin review.
+              </p>
+            ) : (
+              <form onSubmit={submitDeletion} className="flex flex-col sm:flex-row gap-3">
+                <Input
+                  required
+                  minLength={5}
+                  placeholder="Reason for closing your account..."
+                  value={delReason}
+                  onChange={(e) => setDelReason(e.target.value)}
+                />
+                <Button type="submit" variant="destructive" size="sm" className="shrink-0">
+                  Submit Deletion Request
+                </Button>
+              </form>
+            )}
           </CardContent>
         </Card>
       )}

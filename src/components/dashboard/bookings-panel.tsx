@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calendar, CreditCard, Check, X, Star } from "lucide-react";
+import { Calendar, CreditCard, Check, X, Star, Clock, RotateCcw } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyStateCard } from "@/components/cards/empty-state-card";
 import { Badge } from "@/components/ui/badge";
@@ -39,8 +40,11 @@ interface BookingItem {
   service: { id: string; title: string; slug: string };
   customer: { id: string; name: string; email: string };
   provider: { id: string; name: string; businessName: string | null };
+  staff?: { id: string; name: string } | null;
   review?: { id: string; rating: number } | null;
 }
+
+const RESCHEDULE_SLOTS = ["09:00 AM", "10:30 AM", "12:00 PM", "02:00 PM", "03:30 PM", "05:00 PM"];
 
 const statusColors: Record<string, string> = {
   PENDING: "bg-warning/15 text-warning border-0",
@@ -60,6 +64,14 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [payingBookingId, setPayingBookingId] = useState<string | null>(null);
+  const [staffList, setStaffList] = useState<{ id: string; name: string }[]>([]);
+  const [rescheduleTarget, setRescheduleTarget] = useState<BookingItem | null>(null);
+  const [resDate, setResDate] = useState("");
+  const [resSlot, setResSlot] = useState(RESCHEDULE_SLOTS[0]);
+  const [cancelTarget, setCancelTarget] = useState<BookingItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [refundTarget, setRefundTarget] = useState<BookingItem | null>(null);
+  const [refundReason, setRefundReason] = useState("");
 
   async function loadBookings() {
     setLoading(true);
@@ -75,13 +87,18 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
 
   useEffect(() => {
     loadBookings();
+    if (role === "PROVIDER") {
+      fetch("/api/staff")
+        .then((r) => (r.ok ? r.json() : { staff: [] }))
+        .then((d) => setStaffList(d.staff || []));
+    }
   }, [role]);
 
-  async function updateStatus(id: string, status: string) {
+  async function updateStatus(id: string, status: string, cancellationReason?: string) {
     const res = await fetch(`/api/bookings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, cancellationReason }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -90,6 +107,62 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
     }
     toast.success(`Booking updated to ${status}`);
     loadBookings();
+  }
+
+  async function assignStaff(bookingId: string, staffId: string) {
+    const res = await fetch(`/api/bookings/${bookingId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ staffId }),
+    });
+    if (res.ok) {
+      toast.success("Staff assigned");
+      loadBookings();
+    } else toast.error("Failed to assign staff");
+  }
+
+  async function submitReschedule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rescheduleTarget) return;
+    const res = await fetch(`/api/bookings/${rescheduleTarget.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startDate: resDate, timeSlot: resSlot }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toast.error(d.error || "Reschedule failed");
+      return;
+    }
+    toast.success("Booking rescheduled");
+    setRescheduleTarget(null);
+    loadBookings();
+  }
+
+  async function submitCancel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    await updateStatus(cancelTarget.id, "CANCELLED", cancelReason || "Cancelled by user");
+    setCancelTarget(null);
+    setCancelReason("");
+  }
+
+  async function submitRefundRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!refundTarget) return;
+    const res = await fetch("/api/refunds/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId: refundTarget.id, reason: refundReason }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toast.error(d.error || "Refund request failed");
+      return;
+    }
+    toast.success("Refund request submitted for admin review");
+    setRefundTarget(null);
+    setRefundReason("");
   }
 
   async function handlePay(booking: BookingItem) {
@@ -268,15 +341,55 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                           </Button>
                         )}
                       {role === "CUSTOMER" &&
+                        ["PENDING", "PAY_TO_CONFIRM", "PAID", "CONFIRMED"].includes(b.status) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRescheduleTarget(b);
+                              setResDate(b.startDate.slice(0, 10));
+                              setResSlot(b.timeSlot || RESCHEDULE_SLOTS[0]);
+                            }}
+                            className="gap-1"
+                          >
+                            <Clock className="h-3.5 w-3.5" /> Reschedule
+                          </Button>
+                        )}
+                      {role === "CUSTOMER" &&
                         ["PENDING", "PAY_TO_CONFIRM"].includes(b.status) && (
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => updateStatus(b.id, "CANCELLED")}
+                            onClick={() => setCancelTarget(b)}
                           >
                             Cancel
                           </Button>
                         )}
+                      {role === "CUSTOMER" && b.paymentStatus === "PAID" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setRefundTarget(b)}
+                          className="gap-1"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Refund
+                        </Button>
+                      )}
+                      {role === "PROVIDER" && staffList.length > 0 && !["COMPLETED", "CANCELLED"].includes(b.status) && (
+                        <select
+                          aria-label="Assign staff"
+                          value={b.staff?.id || ""}
+                          onChange={(e) => e.target.value && assignStaff(b.id, e.target.value)}
+                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        >
+                          <option value="">Assign Staff</option>
+                          {staffList.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {role === "CUSTOMER" &&
                         ["PAID", "COMPLETED"].includes(b.status) &&
                         !b.review && (
@@ -380,6 +493,51 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
               <Button type="submit" disabled={submitting} className="w-full">
                 {submitting ? "Submitting..." : "Submit Review"}
               </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(rescheduleTarget)} onOpenChange={(o) => !o && setRescheduleTarget(null)}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Reschedule {rescheduleTarget?.bookingNumber}</DialogTitle></DialogHeader>
+            <form onSubmit={submitReschedule} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>New Date</Label>
+                <Input type="date" required value={resDate} onChange={(e) => setResDate(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>New Time Slot</Label>
+                <select value={resSlot} onChange={(e) => setResSlot(e.target.value)} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  {RESCHEDULE_SLOTS.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+              <Button type="submit" className="w-full">Confirm Reschedule</Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(cancelTarget)} onOpenChange={(o) => !o && setCancelTarget(null)}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Cancel Booking {cancelTarget?.bookingNumber}</DialogTitle></DialogHeader>
+            <form onSubmit={submitCancel} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Reason for cancellation</Label>
+                <Textarea rows={3} required minLength={3} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Please let us know why you need to cancel..." />
+              </div>
+              <Button type="submit" variant="destructive" className="w-full">Confirm Cancellation</Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(refundTarget)} onOpenChange={(o) => !o && setRefundTarget(null)}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Request Refund — {refundTarget?.bookingNumber}</DialogTitle></DialogHeader>
+            <form onSubmit={submitRefundRequest} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Refund Reason</Label>
+                <Textarea rows={3} required minLength={5} value={refundReason} onChange={(e) => setRefundReason(e.target.value)} placeholder="Describe the issue for admin review..." />
+              </div>
+              <Button type="submit" className="w-full">Submit Refund Request</Button>
             </form>
           </DialogContent>
         </Dialog>
