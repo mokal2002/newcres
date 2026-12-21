@@ -193,7 +193,7 @@ model Service {
   seoDescription   String?
   wpPostId         Int?          @unique
   createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  updatedAt        DateTime      @default(now()) @updatedAt
 
   categoryId       String
   category         Category      @relation(fields: [categoryId], references: [id])
@@ -269,19 +269,31 @@ model Booking {
 }
 
 model Payment {
-  id         String        @id @default(cuid())
-  amount     Decimal       @db.Decimal(10, 2)
-  currency   String        @default("GBP")
-  status     PaymentStatus @default(PENDING)
-  method     String        @default("STRIPE")
-  externalId String?
-  metadata   Json?
-  createdAt  DateTime      @default(now())
+  id               String        @id @default(cuid())
+  gateway          String        @default("stripe")
+  amount           Decimal       @db.Decimal(10, 2)
+  currency         String        @default("GBP")
+  status           PaymentStatus @default(PENDING)
+  refundStatus     String        @default("NONE")
+  refundedAmount   Decimal       @default(0) @db.Decimal(10, 2)
+  method           String        @default("STRIPE")
+  externalId       String?
+  gatewayOrderId   String?
+  gatewayPaymentId String?
+  webhookEventId   String?       @unique
+  metadata         Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @default(now()) @updatedAt
 
-  bookingId  String
-  booking    Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  userId     String
-  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingId        String
+  booking          Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([gateway])
+  @@index([externalId])
+  @@index([gatewayOrderId])
+  @@index([bookingId])
 }
 
 model Commission {

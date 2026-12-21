@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { PaymentService } from "@/lib/payments/payment-service";
 
 const createRefundSchema = z.object({
   bookingId: z.string().min(1),
@@ -120,12 +121,20 @@ export async function PATCH(request: Request) {
         });
         await tx.payment.updateMany({
           where: { bookingId: existing.bookingId, status: "PAID" },
-          data: { status: "REFUNDED" },
+          data: { status: "REFUNDED", refundStatus: "REFUNDED", refundedAmount: existing.amount },
         });
       }
 
       return updated;
     });
+
+    if (status === "PROCESSED") {
+      await PaymentService.refundBookingPayment({
+        bookingId: existing.bookingId,
+        amount: Number(existing.amount),
+        reason: existing.reason,
+      }).catch((err) => console.error("Gateway refund sync note:", err));
+    }
 
     await logAdminAction({
       adminId: admin.id,
