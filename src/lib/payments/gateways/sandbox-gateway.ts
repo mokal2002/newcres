@@ -22,6 +22,10 @@ export class SandboxGateway implements PaymentGateway {
     return ["SANDBOX_CARD"];
   }
 
+  getSupportedCurrencies(): string[] {
+    return ["GBP", "INR", "USD", "EUR"];
+  }
+
   async createCheckout(input: CheckoutRequest): Promise<CheckoutResponse> {
     if (!this.isConfigured()) {
       throw new Error("Sandbox payments are disabled in production mode.");

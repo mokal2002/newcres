@@ -344,8 +344,89 @@ async function main() {
   assert.equal(dupRes.duplicate, true);
   pass("Duplicate webhook eventId detected & skipped idempotently");
 
+  // 7. Currency compatibility validation (prevent GBP checkout on Razorpay domestic INR)
+  assert.deepEqual(rzpGw.getSupportedCurrencies(), ["INR"]);
+  assert.ok(stripeGw.getSupportedCurrencies().includes("GBP"));
+  process.env.PAYMENT_GATEWAY = "razorpay";
+  process.env.RAZORPAY_KEY_ID = "rzp_test_mock_id";
+  process.env.RAZORPAY_KEY_SECRET = "rzp_test_mock_secret";
+  process.env.DEFAULT_CURRENCY = "GBP";
+  await assert.rejects(
+    () =>
+      PaymentService.initiateCheckout(booking.id, {
+        id: custId,
+        email: "qa-customer-1@qa.crescent.local",
+        name: "QA Customer 1",
+      }),
+    (err: unknown) => (err as { status?: number })?.status === 400
+  );
+  delete process.env.RAZORPAY_KEY_ID;
+  delete process.env.RAZORPAY_KEY_SECRET;
+  process.env.PAYMENT_GATEWAY = "stripe";
+  pass("Currency mismatch (GBP on domestic INR Razorpay) blocked with 400");
+
+  // 8. Complete 7-step E2E lifecycle: Book -> Pay -> Provider sees -> Commission -> Refund -> Admin sees history
+  const prov = await login("qa-provider-1@qa.crescent.local");
+  const adm = await login("qa-admin-1@qa.crescent.local");
+  const e2eSlotDate = new Date(Date.now() + 25 * 86_400_000).toISOString().slice(0, 10);
+  const e2eBook = await fetch(`${BASE}/api/bookings`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cust.cookie },
+    body: JSON.stringify({ serviceId: svc.id, startDate: e2eSlotDate, timeSlot: "16:00" }),
+  });
+  const e2eBookJson = await e2eBook.json();
+  assert.equal(e2eBook.status, 201);
+  const e2eBookingId = e2eBookJson.booking.id;
+
+  const e2ePay = await fetch(`${BASE}/api/payments/checkout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cust.cookie },
+    body: JSON.stringify({ bookingId: e2eBookingId }),
+  });
+  assert.equal(e2ePay.status, 200);
+
+  const provBookings = await fetch(`${BASE}/api/bookings?scope=provider`, {
+    headers: { Cookie: prov.cookie },
+  });
+  const provList = (await provBookings.json()).bookings || [];
+  const seenByProv = provList.find((b: { id: string; paymentStatus: string }) => b.id === e2eBookingId);
+  assert.ok(seenByProv && seenByProv.paymentStatus === "PAID");
+
+  const e2eComm = await prisma.commission.findUnique({ where: { bookingId: e2eBookingId } });
+  assert.equal(Number(e2eComm?.feeAmount), 12);
+  assert.equal(Number(e2eComm?.netAmount), 108);
+
+  const refCreate = await fetch(`${BASE}/api/admin/refunds`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: adm.cookie },
+    body: JSON.stringify({
+      bookingId: e2eBookingId,
+      userId: custId,
+      amount: 120,
+      reason: "E2E 7-step lifecycle refund",
+    }),
+  });
+  const refId = (await refCreate.json()).refund.id;
+  const refProc = await fetch(`${BASE}/api/admin/refunds`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: adm.cookie },
+    body: JSON.stringify({ id: refId, status: "PROCESSED", creditToWallet: true }),
+  });
+  assert.equal(refProc.status, 200);
+
+  const admTx = await fetch(`${BASE}/api/admin/finance?view=transactions`, {
+    headers: { Cookie: adm.cookie },
+  });
+  const txList = (await admTx.json()).payments || [];
+  const refundedTx = txList.find(
+    (p: { booking: { bookingNumber: string }; status: string }) =>
+      p.booking?.bookingNumber === e2eBookJson.booking.bookingNumber && p.status === "REFUNDED"
+  );
+  assert.ok(refundedTx, "Admin transaction history reflects REFUNDED status");
+  pass("Complete 7-step lifecycle: Book -> Pay -> Provider -> Commission -> Refund -> Admin History");
+
   // Cleanup audit test bookings
-  await prisma.booking.deleteMany({ where: { id: { in: [booking.id, raceBooking.id] } } });
+  await prisma.booking.deleteMany({ where: { id: { in: [booking.id, raceBooking.id, e2eBookingId] } } });
 
   console.log(`\nPAYMENT AUDIT SUMMARY: ${passed} passed, 0 failed.`);
 }

@@ -88,4 +88,5 @@ export interface PaymentGateway {
   getPaymentStatus(externalOrderId: string): Promise<PaymentStatusResult>;
   refundPayment(input: RefundRequestInput): Promise<RefundResult>;
   getSupportedPaymentMethods(): string[];
+  getSupportedCurrencies(): string[];
 }

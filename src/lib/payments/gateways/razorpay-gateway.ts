@@ -35,6 +35,14 @@ export class RazorpayGateway implements PaymentGateway {
     return ["UPI", "CARD", "NETBANKING", "WALLET"];
   }
 
+  getSupportedCurrencies(): string[] {
+    const extra = (process.env.RAZORPAY_SUPPORTED_CURRENCIES || "")
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    return Array.from(new Set(["INR", ...extra]));
+  }
+
   private getAuthHeader(): string {
     if (!this.isConfigured()) {
       throw new Error("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured.");

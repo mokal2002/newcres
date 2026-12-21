@@ -39,6 +39,10 @@ export class StripeGateway implements PaymentGateway {
     return ["CARD", "APPLE_PAY", "GOOGLE_PAY"];
   }
 
+  getSupportedCurrencies(): string[] {
+    return ["GBP", "USD", "EUR", "INR"];
+  }
+
   async createCheckout(input: CheckoutRequest): Promise<CheckoutResponse> {
     const stripe = this.getClient();
     const session = await stripe.checkout.sessions.create({

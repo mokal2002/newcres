@@ -46,7 +46,13 @@ export class PaymentService {
     }
 
     const gross = Number(booking.totalPrice);
-    const currency = process.env.DEFAULT_CURRENCY || "GBP";
+    const currency = (process.env.DEFAULT_CURRENCY || "GBP").toUpperCase();
+    if (!gateway.getSupportedCurrencies().includes(currency)) {
+      throw new PaymentError(
+        `Currency ${currency} is not supported by ${gateway.name} gateway. Supported: ${gateway.getSupportedCurrencies().join(", ")}`,
+        400
+      );
+    }
 
     // Serialize concurrent checkout attempts for the same bookingId
     const txSetup = await prisma.$transaction(async (tx) => {
@@ -193,11 +199,24 @@ export class PaymentService {
     });
 
     if (result.verified && result.status === "PAID") {
+      if (result.currency && result.currency.toUpperCase() !== payment.currency.toUpperCase()) {
+        throw new PaymentError(
+          `Payment currency mismatch: expected ${payment.currency}, got ${result.currency}`,
+          409
+        );
+      }
+      if (result.amount !== undefined && Math.abs(result.amount - Number(payment.amount)) > 0.01) {
+        throw new PaymentError(
+          `Payment amount mismatch: expected ${Number(payment.amount)}, got ${result.amount}`,
+          409
+        );
+      }
       await this.markPaymentSucceeded({
         internalTransactionId: payment.id,
         bookingId: payment.bookingId,
         externalOrderId: payment.gatewayOrderId || payment.externalId || undefined,
         externalPaymentId: result.externalPaymentId,
+        currency: payment.currency,
       });
     } else if (result.status === "FAILED") {
       await prisma.$transaction([
@@ -391,6 +410,7 @@ export class PaymentService {
     externalPaymentId?: string;
     webhookEventId?: string;
     gatewayName?: PaymentGatewayName;
+    currency?: string;
   }) {
     const booking = await prisma.booking.findUnique({
       where: { id: params.bookingId },
@@ -437,7 +457,7 @@ export class PaymentService {
             userId: booking.customerId,
             gateway: params.gatewayName || "stripe",
             amount: gross,
-            currency: "GBP",
+            currency: (params.currency || process.env.DEFAULT_CURRENCY || "GBP").toUpperCase(),
             status: "PAID",
             method: (params.gatewayName || "stripe").toUpperCase(),
             externalId: params.externalOrderId,
