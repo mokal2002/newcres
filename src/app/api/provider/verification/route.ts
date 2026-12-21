@@ -11,7 +11,7 @@ const submitSchema = z.object({
 
 export async function GET() {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const requests = await prisma.verificationRequest.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
@@ -27,7 +27,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const body = await request.json();
     const parsed = submitSchema.safeParse(body);
     if (!parsed.success) {

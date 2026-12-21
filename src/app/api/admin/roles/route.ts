@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, logAdminAction } from "@/lib/admin";
+import { requireAdmin, requireSuperAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -18,6 +18,20 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     "manage_settings",
     "view_audit_logs",
   ],
+  SUPER_ADMIN: [
+    "manage_users",
+    "manage_roles",
+    "manage_services",
+    "manage_categories",
+    "manage_bookings",
+    "manage_finance",
+    "adjust_wallets",
+    "manage_cms",
+    "manage_marketing",
+    "manage_settings",
+    "manage_system",
+    "view_audit_logs",
+  ],
 };
 
 export async function GET() {
@@ -25,7 +39,7 @@ export async function GET() {
     await requireAdmin();
     const stored = await prisma.rolePermission.findMany();
     const map = new Map(stored.map((r) => [r.role, r.permissions]));
-    const roles = ["CUSTOMER", "PROVIDER", "STAFF", "ADMIN"].map((role) => ({
+    const roles = ["CUSTOMER", "PROVIDER", "STAFF", "ADMIN", "SUPER_ADMIN"].map((role) => ({
       role,
       permissions: map.get(role) ?? DEFAULT_ROLE_PERMISSIONS[role],
     }));
@@ -40,9 +54,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdmin();
+    const admin = await requireSuperAdmin();
     const { role, permissions } = await request.json();
-    if (!["CUSTOMER", "PROVIDER", "STAFF", "ADMIN"].includes(role) || !Array.isArray(permissions)) {
+    if (!["CUSTOMER", "PROVIDER", "STAFF", "ADMIN", "SUPER_ADMIN"].includes(role) || !Array.isArray(permissions)) {
       return NextResponse.json({ error: "Invalid role permissions payload" }, { status: 400 });
     }
 

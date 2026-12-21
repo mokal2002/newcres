@@ -36,12 +36,13 @@ interface WalletData {
   }[];
 }
 
-export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" }) {
+export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" | "SUPER_ADMIN" }) {
+  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
   const [data, setData] = useState<WalletData | null>(null);
   const [requesting, setRequesting] = useState(false);
 
   async function loadWallet() {
-    const scope = role === "ADMIN" ? "all" : "mine";
+    const scope = isAdmin ? "all" : "mine";
     const res = await fetch(`/api/payouts?scope=${scope}`);
     if (res.ok) {
       setData(await res.json());
@@ -140,18 +141,18 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
-                  {role === "ADMIN" && <TableHead>Provider</TableHead>}
+                  {isAdmin && <TableHead>Provider</TableHead>}
                   <TableHead>Method</TableHead>
                   <TableHead>Amount</TableHead>
                   <TableHead>Status</TableHead>
-                  {role === "ADMIN" && <TableHead className="text-right">Action</TableHead>}
+                  {isAdmin && <TableHead className="text-right">Action</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.payouts.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell className="text-xs">{formatDate(p.createdAt)}</TableCell>
-                    {role === "ADMIN" && (
+                    {isAdmin && (
                       <TableCell>{p.provider?.businessName || p.provider?.name}</TableCell>
                     )}
                     <TableCell className="text-xs">{p.method.replaceAll("_", " ")}</TableCell>
@@ -159,7 +160,7 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
                     <TableCell>
                       <Badge variant="secondary">{p.status}</Badge>
                     </TableCell>
-                    {role === "ADMIN" && (
+                    {isAdmin && (
                       <TableCell className="text-right">
                         {p.status === "PENDING" && (
                           <Button

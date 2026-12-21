@@ -31,7 +31,7 @@ export async function PATCH(
     }
 
     const isOwner = review.service.providerId === user.id;
-    const isAdmin = user.role === "ADMIN";
+    const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
     if (!isOwner && !isAdmin) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

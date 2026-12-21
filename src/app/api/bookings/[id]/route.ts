@@ -36,7 +36,7 @@ export async function PATCH(
 
     const isCustomer = booking.customerId === user.id;
     const isProvider = booking.providerId === user.id;
-    const isAdmin = user.role === "ADMIN";
+    const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
     const isAssignedStaff =
       user.role === "STAFF" &&
       booking.staffId !== null &&

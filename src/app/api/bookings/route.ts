@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   try {
     const user = await requireAuth();
     const { searchParams } = new URL(request.url);
-    const scope = searchParams.get("scope") || (user.role === "ADMIN" ? "all" : "mine");
+    const scope = searchParams.get("scope") || (user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "all" : "mine");
     const status = searchParams.get("status");
 
     const where: Record<string, unknown> = {};
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       where.status = status;
     }
 
-    if (user.role === "ADMIN" && scope === "all") {
+    if ((user.role === "ADMIN" || user.role === "SUPER_ADMIN") && scope === "all") {
       // Admin sees all platform bookings
     } else if (user.role === "STAFF") {
       const staffRecord = await prisma.staffMember.findFirst({

@@ -2,8 +2,16 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
 
+export function isAdminRole(role: string): boolean {
+  return role === "ADMIN" || role === "SUPER_ADMIN";
+}
+
 export async function requireAdmin() {
-  return requireRole(["ADMIN"]);
+  return requireRole(["ADMIN", "SUPER_ADMIN"]);
+}
+
+export async function requireSuperAdmin() {
+  return requireRole(["SUPER_ADMIN"]);
 }
 
 export async function logAdminAction(params: {

@@ -76,10 +76,11 @@ export default function AdminRolesPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(r),
     });
+    const d = await res.json().catch(() => ({}));
     if (res.ok) {
       toast.success(`Permissions saved for ${r.role}`);
     } else {
-      toast.error("Failed to save permissions");
+      toast.error(d.error || "Failed to save permissions");
     }
   }
 
@@ -87,7 +88,7 @@ export default function AdminRolesPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Roles & Permissions"
-        description="Configure permission matrices for CUSTOMER, PROVIDER, STAFF, and ADMIN roles."
+        description="View permission matrices for all roles. Editing permissions requires SUPER_ADMIN."
         breadcrumbs={[{ label: "Users & Providers" }, { label: "Roles & Permissions" }]}
       />
 

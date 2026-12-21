@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const scope = searchParams.get("scope");
 
-    const isAdminAll = user.role === "ADMIN" && scope === "all";
+    const isAdminAll = (user.role === "ADMIN" || user.role === "SUPER_ADMIN") && scope === "all";
     const where = isAdminAll ? {} : { providerId: user.id };
 
     const [commissions, payouts] = await Promise.all([
@@ -69,7 +69,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const body = await request.json();
     const parsed = payoutRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    await requireRole(["ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
     const { payoutId, status, reference } = (await request.json()) as {
       payoutId: string;
       status: "PAID" | "REJECTED";

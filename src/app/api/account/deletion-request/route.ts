@@ -26,7 +26,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAuth();
-    if (user.role === "ADMIN") {
+    if (user.role === "ADMIN" || user.role === "SUPER_ADMIN") {
       return NextResponse.json(
         { error: "Admins cannot submit self-deletion requests." },
         { status: 409 }

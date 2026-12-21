@@ -65,7 +65,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Service not found" }, { status: 404 });
     }
 
-    if (existing.providerId !== user.id && user.role !== "ADMIN") {
+    if (existing.providerId !== user.id && user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -79,7 +79,7 @@ export async function PATCH(
     }
 
     const adminFields =
-      user.role === "ADMIN"
+      user.role === "ADMIN" || user.role === "SUPER_ADMIN"
         ? {
             ...(body.status ? { status: body.status } : {}),
             ...(typeof body.featured === "boolean" ? { featured: body.featured } : {}),
@@ -118,7 +118,7 @@ export async function DELETE(
     if (!existing) {
       return NextResponse.json({ error: "Service not found" }, { status: 404 });
     }
-    if (existing.providerId !== user.id && user.role !== "ADMIN") {
+    if (existing.providerId !== user.id && user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

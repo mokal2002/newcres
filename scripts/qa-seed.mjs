@@ -6,6 +6,19 @@ const prisma = new PrismaClient();
 async function main() {
   const passwordHash = await bcrypt.hash("QaPass123!", 10);
 
+  // 1 Super Admin account
+  const superAdmin = await prisma.user.upsert({
+    where: { email: "qa-superadmin-1@qa.crescent.local" },
+    update: { isActive: true, role: "SUPER_ADMIN" },
+    create: {
+      email: "qa-superadmin-1@qa.crescent.local",
+      passwordHash,
+      name: "QA Super Admin 1",
+      role: "SUPER_ADMIN",
+      isActive: true,
+    },
+  });
+
   // 2 Admin accounts
   const admins = [];
   for (let i = 1; i <= 2; i++) {

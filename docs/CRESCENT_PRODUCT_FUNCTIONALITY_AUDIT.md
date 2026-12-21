@@ -44,6 +44,6 @@
 ## 4. Admin, Super Admin & Public CMS Propagation
 | Feature | Status | Implementation & Verification |
 |---|---|---|
-| Super Admin Control Panel (`/admin/*`) | `Fully implemented and tested` | All 11 module groups, 56 admin pages, 22 admin APIs, `AuditLog` |
+| Super Admin Control Panel (`/admin/*`) | `Fully implemented and tested` | All 11 module groups, 56 admin pages, 23 admin APIs, `SUPER_ADMIN` privilege separation, `AuditLog` |
 | Public FAQ Page (`/faq`) | `Fully implemented and tested` | Reads active `FaqItem` rows from PostgreSQL with default fallback |
 | Public CMS Pages & Blog (`/p/[slug]`, `/blog`, `/blog/[slug]`) | `Fully implemented and tested` | Renders published `CmsPage` and `BlogPost` records with `sanitizeHtmlContent()` |

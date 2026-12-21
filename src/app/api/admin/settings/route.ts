@@ -4,7 +4,7 @@ import { requireRole, AuthError } from "@/lib/auth";
 
 export async function PUT(request: Request) {
   try {
-    await requireRole(["ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
     const body = (await request.json()) as Record<string, unknown>;
 
     const entries = Object.entries(body);

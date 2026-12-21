@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
     // If quote payload
     if (body.offerId) {
-      await requireRole(["PROVIDER", "ADMIN"]);
+      await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
       const parsed = quoteCreateSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ error: "Invalid quote" }, { status: 400 });

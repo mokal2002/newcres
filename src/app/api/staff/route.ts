@@ -5,7 +5,7 @@ import { requireRole, hashPassword, AuthError } from "@/lib/auth";
 
 export async function GET() {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const staff = await prisma.staffMember.findMany({
       where: { providerId: user.id },
       orderBy: { createdAt: "desc" },
@@ -21,7 +21,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const body = await request.json();
     const schema = z.object({
       name: z.string().min(2).max(100),
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id) {

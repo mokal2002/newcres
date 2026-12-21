@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, logAdminAction, toCsv } from "@/lib/admin";
+import { requireAdmin, requireSuperAdmin, logAdminAction, toCsv } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
 
 const walletAdjustSchema = z.object({
@@ -116,7 +116,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdmin();
+    const admin = await requireSuperAdmin();
     const body = await request.json();
     const parsed = walletAdjustSchema.safeParse(body);
     if (!parsed.success) {

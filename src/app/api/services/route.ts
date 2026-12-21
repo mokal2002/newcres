@@ -108,7 +108,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireRole(["PROVIDER", "ADMIN"]);
+    const user = await requireRole(["PROVIDER", "ADMIN", "SUPER_ADMIN"]);
     const body = await request.json();
     const parsed = serviceCreateSchema.safeParse(body);
     if (!parsed.success) {

@@ -56,7 +56,7 @@ const statusColors: Record<string, string> = {
   CANCELLED: "bg-destructive/15 text-destructive border-0",
 };
 
-export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" }) {
+export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" | "SUPER_ADMIN" }) {
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [reviewTarget, setReviewTarget] = useState<BookingItem | null>(null);
@@ -76,7 +76,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   async function loadBookings() {
     setLoading(true);
     try {
-      const scope = role === "ADMIN" ? "all" : role === "PROVIDER" ? "provider" : "mine";
+      const scope = role === "ADMIN" || role === "SUPER_ADMIN" ? "all" : role === "PROVIDER" ? "provider" : "mine";
       const res = await fetch(`/api/bookings?scope=${scope}`);
       const data = await res.json();
       setBookings(data.bookings || []);
@@ -276,7 +276,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
             ? "Client Bookings"
             : role === "STAFF"
               ? "Assigned Jobs"
-              : role === "ADMIN"
+              : role === "ADMIN" || role === "SUPER_ADMIN"
                 ? "All Platform Bookings"
                 : "My Bookings"}
         </CardTitle>
@@ -403,7 +403,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                           </Button>
                         )}
 
-                      {(role === "PROVIDER" || role === "ADMIN") && b.status === "PENDING" && (
+                      {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN") && b.status === "PENDING" && (
                         <>
                           <Button
                             size="sm"
@@ -423,7 +423,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                         </>
                       )}
 
-                      {(role === "PROVIDER" || role === "ADMIN" || role === "STAFF") &&
+                      {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
                         ["PAID", "CONFIRMED"].includes(b.status) && (
                           <Button
                             size="sm"
@@ -434,7 +434,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                           </Button>
                         )}
 
-                      {(role === "PROVIDER" || role === "ADMIN" || role === "STAFF") &&
+                      {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
                         ["PAID", "CONFIRMED", "IN_PROGRESS"].includes(b.status) && (
                           <Button
                             size="sm"

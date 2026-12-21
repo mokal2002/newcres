@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, logAdminAction } from "@/lib/admin";
+import { requireAdmin, requireSuperAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
 
 export async function GET(request: Request) {
@@ -78,10 +78,11 @@ export async function POST(request: Request) {
     }
 
     if (body.kind === "revalidate") {
+      const superAdmin = await requireSuperAdmin();
       const paths = ["/", "/services", "/categories", "/providers", "/offers"];
       for (const p of paths) revalidatePath(p);
       await logAdminAction({
-        adminId: admin.id,
+        adminId: superAdmin.id,
         action: "REVALIDATE_CACHE",
         entityType: "Cache",
         newValues: { paths },
@@ -108,13 +109,14 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ menu });
     }
     if (body.kind === "plugin") {
+      const superAdmin = await requireSuperAdmin();
       await prisma.platformSetting.upsert({
         where: { key: body.key },
         create: { key: body.key, value: { enabled: Boolean(body.enabled) } },
         update: { value: { enabled: Boolean(body.enabled) } },
       });
       await logAdminAction({
-        adminId: admin.id,
+        adminId: superAdmin.id,
         action: "TOGGLE_INTEGRATION",
         entityType: "PlatformSetting",
         entityId: body.key,

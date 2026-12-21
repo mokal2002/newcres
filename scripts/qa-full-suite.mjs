@@ -34,6 +34,7 @@ async function login(email, password = "QaPass123!") {
 
 async function main() {
   // 1. Login isolated QA accounts
+  const superAdmin = await login("qa-superadmin-1@qa.crescent.local");
   const admin = await login("qa-admin-1@qa.crescent.local");
   const cust1 = await login("qa-customer-1@qa.crescent.local");
   const cust2 = await login("qa-customer-2@qa.crescent.local");
@@ -179,7 +180,7 @@ async function main() {
   const negWallet = await req(
     "/api/admin/finance",
     { method: "POST", body: JSON.stringify({ userId: cust1.user.id, type: "DEBIT", amount: 99999, reason: "QA overdraw test" }) },
-    admin.cookie
+    superAdmin.cookie
   );
   record("Finance", "Negative wallet balance blocked -> 409", negWallet.status === 409, `HTTP ${negWallet.status}`);
 

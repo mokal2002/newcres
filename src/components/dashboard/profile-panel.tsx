@@ -22,7 +22,7 @@ interface ProfileUser {
   country: string | null;
   businessName: string | null;
   isVerifiedProvider?: boolean;
-  role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN";
+  role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" | "SUPER_ADMIN";
 }
 
 export function ProfilePanel({ user }: { user: ProfileUser }) {
@@ -55,7 +55,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
   const [staffRole, setStaffRole] = useState("Technician");
 
   useEffect(() => {
-    if (user.role === "PROVIDER" || user.role === "ADMIN") {
+    if (user.role === "PROVIDER" || user.role === "ADMIN" || user.role === "SUPER_ADMIN") {
       fetch("/api/staff")
         .then((r) => (r.ok ? r.json() : { staff: [] }))
         .then((d) => setStaff(d.staff || []));
@@ -65,7 +65,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && setVerStatus(d));
     }
-    if (user.role !== "ADMIN") {
+    if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
       fetch("/api/account/deletion-request")
         .then((r) => (r.ok ? r.json() : { requests: [] }))
         .then((d) => setDelRequests(d.requests || []));
@@ -256,7 +256,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
         </CardContent>
       </Card>
 
-      {(user.role === "PROVIDER" || user.role === "ADMIN") && (
+      {(user.role === "PROVIDER" || user.role === "ADMIN" || user.role === "SUPER_ADMIN") && (
         <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -398,7 +398,7 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
         </CardContent>
       </Card>
 
-      {user.role !== "ADMIN" && (
+      {user.role !== "ADMIN" && user.role !== "SUPER_ADMIN" && (
         <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-destructive">

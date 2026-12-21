@@ -4,7 +4,7 @@ import { requireRole, AuthError } from "@/lib/auth";
 
 export async function GET(request: Request) {
   try {
-    await requireRole(["ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
     const { searchParams } = new URL(request.url);
     const range = searchParams.get("range") || "30d";
 

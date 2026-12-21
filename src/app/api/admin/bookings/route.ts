@@ -99,9 +99,9 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const admin = await requireAdmin();
-    const { bookingId, status, cancellationReason } = await request.json();
-    if (!bookingId || !status) {
-      return NextResponse.json({ error: "bookingId and status are required" }, { status: 400 });
+    const { bookingId, status, cancellationReason, staffId } = await request.json();
+    if (!bookingId || (!status && staffId === undefined)) {
+      return NextResponse.json({ error: "bookingId and an update field are required" }, { status: 400 });
     }
 
     const existing = await prisma.booking.findUnique({ where: { id: bookingId } });
@@ -109,8 +109,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    // Enforce payment integrity: cannot mark PAID/CONFIRMED/COMPLETED if UNPAID unless explicit PAID status exists
+    if (existing.status === "COMPLETED" || existing.status === "CANCELLED") {
+      return NextResponse.json(
+        { error: "Completed or cancelled bookings cannot be modified." },
+        { status: 409 }
+      );
+    }
+
     if (
+      status &&
       ["CONFIRMED", "IN_PROGRESS", "COMPLETED"].includes(status) &&
       existing.paymentStatus !== "PAID"
     ) {
@@ -120,21 +127,41 @@ export async function PATCH(request: Request) {
       );
     }
 
+    let validStaffId: string | null | undefined = undefined;
+    if (staffId !== undefined) {
+      if (staffId === null || staffId === "") {
+        validStaffId = null;
+      } else {
+        const staff = await prisma.staffMember.findUnique({ where: { id: staffId } });
+        if (!staff || staff.providerId !== existing.providerId) {
+          return NextResponse.json(
+            { error: "Selected staff member does not belong to this booking's provider." },
+            { status: 400 }
+          );
+        }
+        validStaffId = staff.id;
+      }
+    }
+
     const updated = await prisma.booking.update({
       where: { id: bookingId },
       data: {
-        status,
-        cancellationReason: status === "CANCELLED" ? cancellationReason || "Cancelled by Admin" : existing.cancellationReason,
+        ...(status ? { status } : {}),
+        ...(validStaffId !== undefined ? { staffId: validStaffId } : {}),
+        cancellationReason:
+          status === "CANCELLED"
+            ? cancellationReason || "Cancelled by Admin"
+            : existing.cancellationReason,
       },
     });
 
     await logAdminAction({
       adminId: admin.id,
-      action: "UPDATE_BOOKING_STATUS",
+      action: status ? "UPDATE_BOOKING_STATUS" : "ASSIGN_BOOKING_STAFF",
       entityType: "Booking",
       entityId: bookingId,
-      previousValues: { status: existing.status },
-      newValues: { status },
+      previousValues: { status: existing.status, staffId: existing.staffId },
+      newValues: { status: updated.status, staffId: updated.staffId },
       reason: cancellationReason ?? null,
     });
 

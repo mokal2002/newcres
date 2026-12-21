@@ -24,7 +24,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireRole(["ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
     const body = await request.json();
     const schema = z.object({
       name: z.string().min(2).max(80),
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    await requireRole(["ADMIN"]);
+    await requireRole(["ADMIN", "SUPER_ADMIN"]);
     const body = await request.json();
     const schema = z.object({
       id: z.string().min(1),

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, logAdminAction } from "@/lib/admin";
+import { requireAdmin, requireSuperAdmin, isAdminRole, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
 import type { Prisma, UserRole } from "@prisma/client";
 
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const limit = 25;
 
     const where: Prisma.UserWhereInput = {};
-    if (role && ["CUSTOMER", "PROVIDER", "STAFF", "ADMIN"].includes(role)) {
+    if (role && ["CUSTOMER", "PROVIDER", "STAFF", "ADMIN", "SUPER_ADMIN"].includes(role)) {
       where.role = role as UserRole;
     }
     if (q) {
@@ -75,7 +75,7 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const schema = z.object({
       userId: z.string().min(1),
-      role: z.enum(["CUSTOMER", "PROVIDER", "STAFF", "ADMIN"]).optional(),
+      role: z.enum(["CUSTOMER", "PROVIDER", "STAFF", "ADMIN", "SUPER_ADMIN"]).optional(),
       isVerifiedProvider: z.boolean().optional(),
       isActive: z.boolean().optional(),
     });
@@ -85,7 +85,7 @@ export async function PATCH(request: Request) {
     }
 
     const { userId, ...updates } = parsed.data;
-    if (userId === admin.id && (updates.isActive === false || (updates.role && updates.role !== "ADMIN"))) {
+    if (userId === admin.id && (updates.isActive === false || (updates.role && updates.role !== admin.role))) {
       return NextResponse.json(
         { error: "Admins cannot suspend or demote their own account" },
         { status: 409 }
@@ -96,6 +96,16 @@ export async function PATCH(request: Request) {
       where: { id: userId },
       select: { role: true, isVerifiedProvider: true, isActive: true },
     });
+    if (!existing) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (
+      updates.role !== undefined ||
+      isAdminRole(existing.role)
+    ) {
+      await requireSuperAdmin();
+    }
 
     const updated = await prisma.user.update({
       where: { id: userId },

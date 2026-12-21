@@ -258,7 +258,7 @@ export function OffersBoard({
                   </div>
                 )}
 
-                {(userRole === "PROVIDER" || userRole === "ADMIN") && (
+                {(userRole === "PROVIDER" || userRole === "ADMIN" || userRole === "SUPER_ADMIN") && (
                   <Button
                     size="sm"
                     variant="outline"

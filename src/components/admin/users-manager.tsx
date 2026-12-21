@@ -131,6 +131,7 @@ export function UsersManager({
                 <option value="PROVIDER">Providers</option>
                 <option value="STAFF">Staff</option>
                 <option value="ADMIN">Admins</option>
+                <option value="SUPER_ADMIN">Super Admins</option>
               </select>
             )}
           </div>

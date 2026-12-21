@@ -68,7 +68,7 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     try {
       const [sRes, cRes] = await Promise.all([
         fetch(
-          role === "ADMIN"
+          role === "ADMIN" || role === "SUPER_ADMIN"
             ? "/api/services?limit=50"
             : `/api/services?providerId=${userId}&limit=50`
         ),
@@ -196,7 +196,7 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2">
           <Briefcase className="h-5 w-5 text-primary" />
-          {role === "ADMIN" ? "All Marketplace Services" : "My Services"}
+          {role === "ADMIN" || role === "SUPER_ADMIN" ? "All Marketplace Services" : "My Services"}
         </CardTitle>
 
         <Button size="sm" onClick={openCreate} className="gap-1.5">

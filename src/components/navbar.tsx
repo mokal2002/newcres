@@ -29,7 +29,7 @@ export interface NavUser {
   id: string;
   name: string;
   email: string;
-  role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN";
+  role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" | "SUPER_ADMIN";
   avatarUrl?: string | null;
 }
 

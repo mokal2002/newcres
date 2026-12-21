@@ -12,6 +12,7 @@ enum UserRole {
   PROVIDER
   STAFF
   ADMIN
+  SUPER_ADMIN
 }
 
 enum ServiceStatus {
