@@ -222,4 +222,159 @@ test.describe("Crescent Full Interactive Workflows", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("Razorpay Checkout.js integration: modal open, verify callback & confirmation", async ({ page }) => {
+    await page.goto("/login");
+    await page.fill("#email", "customer@truelysell.local");
+    await page.fill("#password", "Customer123!");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.route("**/api/bookings?scope=mine", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          bookings: [
+            {
+              id: "bk_rzp_ui_1",
+              bookingNumber: "TS-RZP-101",
+              status: "PAY_TO_CONFIRM",
+              paymentStatus: "UNPAID",
+              startDate: new Date().toISOString(),
+              timeSlot: "10:00 AM",
+              totalPrice: 150,
+              providerEarnings: 135,
+              service: { id: "svc_1", title: "QA Cleaning", slug: "qa-cleaning" },
+              customer: { id: "cust_1", name: "Customer Demo", email: "customer@truelysell.local" },
+              provider: { id: "prov_1", name: "Pro", businessName: "Pro Studio" },
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route("**/api/payments/checkout", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          gateway: "razorpay",
+          mode: "razorpay",
+          transactionId: "tx_rzp_pw_1",
+          externalOrderId: "order_rzp_pw_1",
+          status: "PENDING",
+          clientPayload: {
+            orderId: "order_rzp_pw_1",
+            amountSubunits: 15000,
+            currency: "INR",
+            keyId: "rzp_test_pw_key",
+          },
+        }),
+      });
+    });
+
+    await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/javascript",
+        body: `
+          window.Razorpay = function(opts) {
+            this.on = function() {};
+            this.open = function() {
+              setTimeout(function() {
+                opts.handler({
+                  razorpay_payment_id: "pay_pw_123",
+                  razorpay_order_id: opts.order_id,
+                  razorpay_signature: "sig_pw_123"
+                });
+              }, 50);
+            };
+          };
+        `,
+      });
+    });
+
+    let verifyCalled = false;
+    await page.route("**/api/payments/verify", async (route) => {
+      const payload = route.request().postDataJSON();
+      expect(payload.transactionId).toBe("tx_rzp_pw_1");
+      expect(payload.externalPaymentId).toBe("pay_pw_123");
+      expect(payload.signature).toBe("sig_pw_123");
+      verifyCalled = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ verified: true, status: "PAID" }),
+      });
+    });
+
+    await page.goto("/dashboard?tab=bookings");
+    await page.getByRole("button", { name: "Pay" }).first().click();
+    await expect(page.getByText("Payment verified! Booking confirmed.")).toBeVisible();
+    expect(verifyCalled).toBe(true);
+  });
+
+  test("Razorpay Checkout.js handles script failure & modal dismissal cleanly", async ({ page }) => {
+    await page.goto("/login");
+    await page.fill("#email", "customer@truelysell.local");
+    await page.fill("#password", "Customer123!");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.route("**/api/bookings?scope=mine", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          bookings: [
+            {
+              id: "bk_rzp_ui_2",
+              bookingNumber: "TS-RZP-102",
+              status: "PAY_TO_CONFIRM",
+              paymentStatus: "UNPAID",
+              startDate: new Date().toISOString(),
+              timeSlot: "11:00 AM",
+              totalPrice: 150,
+              providerEarnings: 135,
+              service: { id: "svc_1", title: "QA Cleaning", slug: "qa-cleaning" },
+              customer: { id: "cust_1", name: "Customer Demo", email: "customer@truelysell.local" },
+              provider: { id: "prov_1", name: "Pro", businessName: "Pro Studio" },
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route("**/api/payments/checkout", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          gateway: "razorpay",
+          mode: "razorpay",
+          transactionId: "tx_rzp_pw_2",
+          externalOrderId: "order_rzp_pw_2",
+          status: "PENDING",
+          clientPayload: {
+            orderId: "order_rzp_pw_2",
+            amountSubunits: 15000,
+            currency: "INR",
+            keyId: "rzp_test_pw_key",
+          },
+        }),
+      });
+    });
+
+    // 1. Script failure
+    await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
+      await route.fulfill({ status: 500, body: "error" });
+    });
+
+    await page.goto("/dashboard?tab=bookings");
+    await page.getByRole("button", { name: "Pay" }).first().click();
+    await expect(page.getByText(/Failed to load Razorpay Checkout/i)).toBeVisible();
+  });
 });

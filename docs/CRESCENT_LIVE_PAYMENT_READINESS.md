@@ -14,7 +14,7 @@
 | **Stripe Checkout, Webhooks & Refunds (`StripeGateway`)** | **Implemented but not externally verified** / **Configuration required** | Webhook signatures (`stripe-signature`), failed/refunded event mapping, and `webhookEventId` idempotency verified via Stripe SDK test helpers. Live external Stripe test-mode API calls require `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in `.env` (currently unset). |
 | **Razorpay Orders, Verification, Webhooks & Refunds (`RazorpayGateway`)** | **Implemented but not externally verified** / **Configuration required** | Order creation, HMAC-SHA256 payment/webhook signatures, capture status, and refunds verified against mocked `fetch` HTTP responses. Live external Razorpay test-mode calls require `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in `.env` (currently unset). |
 | **Automatic Multi-Currency FX Conversion** | **Not implemented** | Intentionally omitted (requires explicit business requirement). Configure `DEFAULT_CURRENCY` (`GBP` or `INR`) to match the selected gateway's settlement currency. |
-| **Embedded Razorpay `checkout.js` Modal** | **Not implemented** | `/api/payments/checkout` returns normalized `clientPayload` (`orderId`, `amountSubunits`, `currency`, `keyId`); frontend `bookings-panel.tsx` remains provider-independent without third-party checkout scripts. |
+| **Razorpay Checkout.js Frontend Modal (`src/lib/payments/razorpay-client.ts`)** | **Implemented, mocked in Playwright; Configuration required for live test** | Dynamically loads `checkout.razorpay.com/v1/checkout.js` with timeout/error recovery, opens modal from normalized `clientPayload`, verifies signature via `POST /api/payments/verify` (never trusts client callback alone), polls `/api/payments/status` on network interruption, and prevents duplicate clicks via `payingBookingId`. Verified in Playwright with mocked `checkout.js` + `/api/payments/verify`; live Razorpay test-mode UPI/card checkout requires `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET`. |
 
 ---
 
@@ -33,4 +33,4 @@
 - `scripts/qa-payment-audit-tests.ts`: **15 / 15 PASS** (includes currency mismatch rejection + 7-step E2E lifecycle)
 - `scripts/qa-payment-gateway-tests.mjs`: **11 / 11 PASS**
 - `scripts/qa-full-suite.mjs`: **23 / 23 PASS**
-- `npx playwright test`: **14 / 14 PASS**
+- `npx playwright test`: **16 / 16 PASS** (includes 2 Razorpay Checkout.js modal & script-error Playwright tests)

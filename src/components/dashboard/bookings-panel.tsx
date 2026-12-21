@@ -24,6 +24,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { openRazorpayCheckout, type RazorpayClientPayload } from "@/lib/payments/razorpay-client";
 import { toast } from "sonner";
 
 interface BookingItem {
@@ -58,6 +59,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [payingBookingId, setPayingBookingId] = useState<string | null>(null);
 
   async function loadBookings() {
     setLoading(true);
@@ -90,23 +92,62 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
     loadBookings();
   }
 
-  async function handlePay(bookingId: string) {
-    const res = await fetch("/api/payments/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bookingId }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toast.error(data.error || "Payment failed");
-      return;
+  async function handlePay(booking: BookingItem) {
+    if (payingBookingId) return;
+    setPayingBookingId(booking.id);
+    try {
+      const res = await fetch("/api/payments/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId: booking.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Payment initialization failed");
+        return;
+      }
+
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+
+      if (data.clientPayload && data.transactionId) {
+        const result = await openRazorpayCheckout({
+          transactionId: data.transactionId,
+          clientPayload: data.clientPayload as RazorpayClientPayload,
+          serviceTitle: booking.service.title,
+          bookingNumber: booking.bookingNumber,
+          customerName: booking.customer.name,
+          customerEmail: booking.customer.email,
+        });
+
+        if (result.outcome === "verified") {
+          toast.success(result.message || "Payment completed! Booking confirmed.");
+        } else if (result.outcome === "cancelled") {
+          toast.info(result.message || "Payment cancelled.");
+        } else if (result.outcome === "pending") {
+          toast.info(result.message || "Payment processing. Webhook will reconcile status.");
+        } else {
+          toast.error(result.message || "Payment failed. Please try again.");
+        }
+        loadBookings();
+        return;
+      }
+
+      if (data.status === "PAID") {
+        toast.success("Payment completed! Booking confirmed.");
+        loadBookings();
+        return;
+      }
+
+      toast.info("Checkout initiated. Waiting for payment confirmation.");
+      loadBookings();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not launch payment checkout");
+    } finally {
+      setPayingBookingId(null);
     }
-    if (data.checkoutUrl) {
-      window.location.href = data.checkoutUrl;
-      return;
-    }
-    toast.success("Payment completed! Booking confirmed.");
-    loadBookings();
   }
 
   async function submitReview(e: React.FormEvent) {
@@ -216,8 +257,14 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                       {role === "CUSTOMER" &&
                         b.paymentStatus !== "PAID" &&
                         b.status !== "CANCELLED" && (
-                          <Button size="sm" onClick={() => handlePay(b.id)} className="gap-1">
-                            <CreditCard className="h-3.5 w-3.5" /> Pay
+                          <Button
+                            size="sm"
+                            disabled={payingBookingId === b.id}
+                            onClick={() => handlePay(b)}
+                            className="gap-1"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                            {payingBookingId === b.id ? "Processing..." : "Pay"}
                           </Button>
                         )}
                       {role === "CUSTOMER" &&
