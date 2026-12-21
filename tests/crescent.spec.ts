@@ -176,4 +176,50 @@ test.describe("Crescent Full Interactive Workflows", () => {
     await expect(page.getByRole("tab", { name: "Admin Overview" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Wallet & Payouts" })).toHaveCount(0);
   });
+
+  test("Non-admin user cannot access /admin control panel", async ({ page }) => {
+    await page.goto("/login");
+    await page.fill("#email", "customer@truelysell.local");
+    await page.fill("#password", "Customer123!");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/dashboard/);
+  });
+
+  test("Super Admin Control Panel: overview, modules navigation & audit logs", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    await page.goto("/login");
+    await page.fill("#email", "admin@truelysell.local");
+    await page.fill("#password", "Admin123!");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { name: "Super Admin Overview" })).toBeVisible();
+    await expect(page.getByText("Gross Marketplace Sales")).toBeVisible();
+
+    for (const route of [
+      "/admin/services",
+      "/admin/categories",
+      "/admin/bookings",
+      "/admin/wallets",
+      "/admin/coupons",
+      "/admin/reports",
+      "/admin/audit-logs",
+    ]) {
+      await page.goto(route);
+      await page.waitForLoadState("networkidle");
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(overflow, `Horizontal overflow on ${route}`).toBe(false);
+    }
+
+    expect(errors).toEqual([]);
+  });
 });

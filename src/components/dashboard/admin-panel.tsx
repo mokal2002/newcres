@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Users, Settings, FolderPlus, Star, Briefcase, DollarSign, Percent } from "lucide-react";
+import Link from "next/link";
+import { ShieldCheck, Users, Settings, FolderPlus, Star, Briefcase, DollarSign, Percent, ArrowUpRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/cards/stat-card";
 import { Button } from "@/components/ui/button";
@@ -168,6 +169,20 @@ export function AdminPanel() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+        <div>
+          <p className="text-sm font-semibold">Crescent Super Admin Control Panel</p>
+          <p className="text-xs text-muted-foreground">
+            Access full marketplace operations, approvals, finance ledger, CMS, coupons, and audit logs.
+          </p>
+        </div>
+        <Button asChild size="sm" className="gap-1.5 shrink-0">
+          <Link href="/admin">
+            Open Super Admin <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </Button>
+      </div>
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Total Users"

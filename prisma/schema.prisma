@@ -96,44 +96,58 @@ model User {
   resetTokenExpiry    DateTime?
   payoutMethod        String?
   payoutDetails       Json?
+  walletBalance       Decimal   @default(0) @db.Decimal(10, 2)
   employerId          String?
   wpUserId            Int?      @unique
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  services            Service[]       @relation("ProviderServices")
-  staffMembers        StaffMember[]   @relation("ProviderStaff")
-  customerBookings    Booking[]       @relation("CustomerBookings")
-  providerBookings    Booking[]       @relation("ProviderBookings")
-  payments            Payment[]
-  commissions         Commission[]
-  payouts             Payout[]
-  reviews             Review[]        @relation("ReviewAuthor")
-  favorites           Favorite[]      @relation("UserFavorites")
-  favoritedBy         Favorite[]      @relation("ProviderFavorites")
-  customerConvos      Conversation[]  @relation("CustomerConversations")
-  providerConvos      Conversation[]  @relation("ProviderConversations")
-  sentMessages        Message[]
-  notifications       Notification[]
-  offers              ServiceOffer[]
-  offerQuotes         OfferQuote[]
+  services             Service[]                @relation("ProviderServices")
+  staffMembers         StaffMember[]            @relation("ProviderStaff")
+  customerBookings     Booking[]                @relation("CustomerBookings")
+  providerBookings     Booking[]                @relation("ProviderBookings")
+  payments             Payment[]
+  commissions          Commission[]
+  payouts              Payout[]
+  reviews              Review[]                 @relation("ReviewAuthor")
+  favorites            Favorite[]               @relation("UserFavorites")
+  favoritedBy          Favorite[]               @relation("ProviderFavorites")
+  customerConvos       Conversation[]           @relation("CustomerConversations")
+  providerConvos       Conversation[]           @relation("ProviderConversations")
+  sentMessages         Message[]
+  notifications        Notification[]
+  offers               ServiceOffer[]
+  offerQuotes          OfferQuote[]
+  auditLogs            AuditLog[]
+  walletLedgers        WalletLedger[]
+  refundRequests       RefundRequest[]
+  verificationRequests VerificationRequest[]
+  deletionRequests     AccountDeletionRequest[]
+  subscriptions        ProviderSubscription[]
+  abuseReports         AbuseReport[]
 }
 
 model Category {
-  id          String     @id @default(cuid())
-  name        String
-  slug        String     @unique
-  description String?    @db.Text
-  icon        String?
-  imageUrl    String?
-  sortOrder   Int        @default(0)
-  isActive    Boolean    @default(true)
-  wpTermId    Int?       @unique
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id             String     @id @default(cuid())
+  name           String
+  slug           String     @unique
+  description    String?    @db.Text
+  icon           String?
+  imageUrl       String?
+  sortOrder      Int        @default(0)
+  isActive       Boolean    @default(true)
+  featured       Boolean    @default(false)
+  seoTitle       String?
+  seoDescription String?
+  parentId       String?
+  parent         Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Category[] @relation("CategoryHierarchy")
+  wpTermId       Int?       @unique
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
 
-  services    Service[]
-  offers      ServiceOffer[]
+  services       Service[]
+  offers         ServiceOffer[]
 }
 
 model Location {
@@ -419,4 +433,341 @@ model PlatformSetting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  adminId        String
+  admin          User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  action         String
+  entityType     String
+  entityId       String?
+  previousValues Json?
+  newValues      Json?
+  reason         String?  @db.Text
+  status         String   @default("SUCCESS")
+  createdAt      DateTime @default(now())
+
+  @@index([adminId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model ReviewType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+model RefundRequest {
+  id          String    @id @default(cuid())
+  bookingId   String
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount      Decimal   @db.Decimal(10, 2)
+  reason      String    @db.Text
+  status      String    @default("PENDING")
+  adminNotes  String?   @db.Text
+  processedBy String?
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status])
+  @@index([userId])
+}
+
+model WalletLedger {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String
+  amount       Decimal  @db.Decimal(10, 2)
+  balanceAfter Decimal  @db.Decimal(10, 2)
+  referenceId  String?
+  reason       String
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model VerificationRequest {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentType String    @default("ID_CARD")
+  documentUrl  String?
+  notes        String?   @db.Text
+  status       String    @default("PENDING")
+  reviewedBy   String?
+  reviewNotes  String?   @db.Text
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status])
+  @@index([userId])
+}
+
+model AccountDeletionRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason      String?   @db.Text
+  status      String    @default("PENDING")
+  reviewedBy  String?
+  reviewNotes String?   @db.Text
+  reviewedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([status])
+}
+
+model AbuseReport {
+  id         String    @id @default(cuid())
+  reporterId String
+  reporter   User      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType String
+  targetId   String
+  reason     String
+  details    String?   @db.Text
+  status     String    @default("OPEN")
+  adminNotes String?   @db.Text
+  resolvedBy String?
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([status])
+}
+
+model Announcement {
+  id         String    @id @default(cuid())
+  title      String
+  body       String    @db.Text
+  targetRole String    @default("ALL")
+  isActive   Boolean   @default(true)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+}
+
+model CmsPage {
+  id             String   @id @default(cuid())
+  title          String
+  slug           String   @unique
+  content        String   @db.Text
+  seoTitle       String?
+  seoDescription String?
+  isPublished    Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model BlogCategory {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  slug      String     @unique
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  posts     BlogPost[]
+}
+
+model BlogPost {
+  id             String        @id @default(cuid())
+  title          String
+  slug           String        @unique
+  excerpt        String?       @db.Text
+  content        String        @db.Text
+  imageUrl       String?
+  categoryId     String?
+  category       BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  seoTitle       String?
+  seoDescription String?
+  isPublished    Boolean       @default(true)
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  comments       BlogComment[]
+}
+
+model BlogComment {
+  id          String   @id @default(cuid())
+  postId      String
+  post        BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorName  String
+  authorEmail String
+  content     String   @db.Text
+  status      String   @default("APPROVED")
+  createdAt   DateTime @default(now())
+}
+
+model Testimonial {
+  id        String   @id @default(cuid())
+  name      String
+  role      String?
+  quote     String   @db.Text
+  rating    Int      @default(5)
+  avatarUrl String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model FaqItem {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String   @db.Text
+  category  String   @default("General")
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Country {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  dialCode  String?
+  isActive  Boolean  @default(true)
+  states    State[]
+  createdAt DateTime @default(now())
+}
+
+model State {
+  id        String   @id @default(cuid())
+  name      String
+  countryId String
+  country   Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  isActive  Boolean  @default(true)
+  cities    City[]
+  createdAt DateTime @default(now())
+}
+
+model City {
+  id        String   @id @default(cuid())
+  name      String
+  stateId   String
+  state     State    @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model MembershipPlan {
+  id            String                 @id @default(cuid())
+  name          String                 @unique
+  slug          String                 @unique
+  price         Decimal                @db.Decimal(10, 2)
+  durationDays  Int                    @default(30)
+  maxServices   Int                    @default(10)
+  features      String[]               @default([])
+  isActive      Boolean                @default(true)
+  createdAt     DateTime               @default(now())
+  subscriptions ProviderSubscription[]
+}
+
+model MembershipAddon {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
+  durationDays Int      @default(30)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+model ProviderSubscription {
+  id           String                  @id @default(cuid())
+  providerId   String
+  provider     User                    @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  planId       String
+  plan         MembershipPlan          @relation(fields: [planId], references: [id], onDelete: Cascade)
+  status       String                  @default("ACTIVE")
+  startsAt     DateTime                @default(now())
+  endsAt       DateTime
+  createdAt    DateTime                @default(now())
+  transactions MembershipTransaction[]
+}
+
+model MembershipTransaction {
+  id             String               @id @default(cuid())
+  subscriptionId String
+  subscription   ProviderSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  providerId     String
+  amount         Decimal              @db.Decimal(10, 2)
+  currency       String               @default("GBP")
+  status         String               @default("PAID")
+  method         String               @default("MANUAL")
+  reference      String?
+  createdAt      DateTime             @default(now())
+}
+
+model RolePermission {
+  id          String   @id @default(cuid())
+  role        String   @unique
+  permissions String[] @default([])
+  updatedAt   DateTime @updatedAt
+}
+
+model Coupon {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  discountType     String    @default("PERCENT")
+  discountValue    Decimal   @db.Decimal(10, 2)
+  minBookingAmount Decimal   @default(0) @db.Decimal(10, 2)
+  usageLimit       Int       @default(100)
+  usedCount        Int       @default(0)
+  perUserLimit     Int       @default(1)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+}
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  name      String
+  subject   String
+  body      String   @db.Text
+  variables String[] @default([])
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model SmsTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  name      String
+  body      String   @db.Text
+  variables String[] @default([])
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model NavigationMenu {
+  id        String   @id @default(cuid())
+  label     String
+  href      String
+  location  String   @default("HEADER")
+  sortOrder Int      @default(0)
+  isVisible Boolean  @default(true)
+  roleScope String   @default("ALL")
+  createdAt DateTime @default(now())
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String   @db.Text
+  status    String   @default("UNREAD")
+  reply     String?  @db.Text
+  repliedBy String?
+  repliedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([status])
 }
