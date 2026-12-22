@@ -98,7 +98,7 @@ export default function AdminEditServicePage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="es-price">Price (GBP)</Label>
+                  <Label htmlFor="es-price">Price (INR)</Label>
                   <Input
                     id="es-price"
                     type="number"

@@ -46,7 +46,7 @@ export class PaymentService {
     }
 
     const gross = Number(booking.totalPrice);
-    const currency = (process.env.DEFAULT_CURRENCY || "GBP").toUpperCase();
+    const currency = (process.env.DEFAULT_CURRENCY || "INR").toUpperCase();
     if (!gateway.getSupportedCurrencies().includes(currency)) {
       throw new PaymentError(
         `Currency ${currency} is not supported by ${gateway.name} gateway. Supported: ${gateway.getSupportedCurrencies().join(", ")}`,
@@ -457,7 +457,7 @@ export class PaymentService {
             userId: booking.customerId,
             gateway: params.gatewayName || "stripe",
             amount: gross,
-            currency: (params.currency || process.env.DEFAULT_CURRENCY || "GBP").toUpperCase(),
+            currency: (params.currency || process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
             status: "PAID",
             method: (params.gatewayName || "stripe").toUpperCase(),
             externalId: params.externalOrderId,

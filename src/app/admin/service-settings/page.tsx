@@ -102,11 +102,11 @@ export default function AdminServiceSettingsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="min-p">Minimum Price (GBP)</Label>
+                <Label htmlFor="min-p">Minimum Price (INR)</Label>
                 <Input id="min-p" type="number" min={1} value={minPrice} onChange={(e) => setMinPrice(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="max-p">Maximum Price (GBP)</Label>
+                <Label htmlFor="max-p">Maximum Price (INR)</Label>
                 <Input id="max-p" type="number" min={1} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} />
               </div>
               <div className="space-y-1.5">

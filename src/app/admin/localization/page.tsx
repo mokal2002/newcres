@@ -9,10 +9,10 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
 export default function AdminLocalizationPage() {
-  const [defaultCountry, setDefaultCountry] = useState("United Kingdom");
-  const [currencyCode, setCurrencyCode] = useState("GBP");
-  const [currencySymbol, setCurrencySymbol] = useState("£");
-  const [timezone, setTimezone] = useState("Europe/London");
+  const [defaultCountry, setDefaultCountry] = useState("India");
+  const [currencyCode, setCurrencyCode] = useState("INR");
+  const [currencySymbol, setCurrencySymbol] = useState("₹");
+  const [timezone, setTimezone] = useState("Asia/Kolkata");
   const [dateFormat, setDateFormat] = useState("DD MMM YYYY");
 
   useEffect(() => {

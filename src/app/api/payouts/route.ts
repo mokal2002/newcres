@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       data: {
         providerId: user.id,
         amount,
-        currency: "GBP",
+        currency: (process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
         status: "PENDING",
         method: parsed.data.method,
         accountDetails: parsed.data.accountDetails ?? {},
@@ -145,7 +145,7 @@ export async function PATCH(request: Request) {
         to: payout.provider.email,
         subject: "Payout Processed — Crescent",
         title: "Payout Disbursed",
-        bodyHtml: `<p>Hi ${payout.provider.name}, your payout of <strong>£${Number(payout.amount).toFixed(2)}</strong> has been marked as PAID.</p>`,
+        bodyHtml: `<p>Hi ${payout.provider.name}, your payout of <strong>₹${Number(payout.amount).toFixed(2)}</strong> has been marked as PAID.</p>`,
         cta: { label: "View Wallet", url: `${env.APP_URL}/dashboard?tab=wallet` },
       }).catch(() => {});
     } else if (status === "REJECTED") {

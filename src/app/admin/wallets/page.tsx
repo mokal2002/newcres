@@ -230,7 +230,7 @@ export default function AdminWalletsPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="w-amt">Amount (GBP)</Label>
+              <Label htmlFor="w-amt">Amount (INR)</Label>
               <Input
                 id="w-amt"
                 type="number"

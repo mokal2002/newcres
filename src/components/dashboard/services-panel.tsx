@@ -285,7 +285,7 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="srv-price">Price (GBP)</Label>
+                  <Label htmlFor="srv-price">Price (INR)</Label>
                   <Input
                     id="srv-price"
                     type="number"

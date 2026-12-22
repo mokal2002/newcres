@@ -169,7 +169,7 @@ export function OffersBoard({
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="of-budget">Budget (GBP)</Label>
+                  <Label htmlFor="of-budget">Budget (INR)</Label>
                   <Input
                     id="of-budget"
                     type="number"
@@ -281,7 +281,7 @@ export function OffersBoard({
           </DialogHeader>
           <form onSubmit={submitQuote} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="q-price">Quoted Price (GBP)</Label>
+              <Label htmlFor="q-price">Quoted Price (INR)</Label>
               <Input
                 id="q-price"
                 type="number"
