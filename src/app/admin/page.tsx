@@ -170,7 +170,7 @@ export default function SuperAdminOverviewPage() {
           </div>
 
           {/* Secondary Operational KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-4">
             <StatCard label="Customers" value={m?.totalCustomers ?? 0} icon={<Users className="h-4 w-4" />} />
             <StatCard
               label="Active Providers"
