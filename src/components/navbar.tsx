@@ -67,10 +67,10 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/60"
+                    ? "bg-gradient-to-r from-pink-600 via-purple-600 to-blue-600 text-white shadow-xs"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/80"
                 }`}
               >
                 {link.label}
@@ -138,7 +138,7 @@ export function Navbar({ user }: { user: NavUser | null }) {
               <Button variant="ghost" asChild className="rounded-full">
                 <Link href="/login">Login</Link>
               </Button>
-              <Button asChild className="rounded-full px-5 shadow-xs">
+              <Button asChild className="rounded-full px-5 shadow-xs bg-gradient-to-r from-pink-600 via-purple-600 to-blue-600 text-white hover:opacity-95 border-0">
                 <Link href="/register">Sign Up</Link>
               </Button>
             </div>

@@ -117,12 +117,12 @@ export function ServiceCard({
         <div className="absolute left-5 top-5 flex items-center gap-1.5 pointer-events-none">
           <Badge
             variant="secondary"
-            className="bg-card/95 text-card-foreground backdrop-blur-md shadow-xs border-0 text-[11px] font-medium"
+            className="bg-white/95 text-slate-900 dark:bg-slate-950/85 dark:text-slate-100 backdrop-blur-md shadow-xs border-0 text-[11px] font-medium"
           >
             {service.category.name}
           </Badge>
           {service.instantBooking && (
-            <Badge className="bg-accent/95 text-accent-foreground backdrop-blur-md border-0 gap-1 shadow-xs text-[11px] font-medium">
+            <Badge className="bg-gradient-to-r from-pink-600 to-purple-600 text-white backdrop-blur-md border-0 gap-1 shadow-xs text-[11px] font-medium">
               <Zap className="h-3 w-3" />
               Instant
             </Badge>
@@ -135,7 +135,7 @@ export function ServiceCard({
           variant="secondary"
           onClick={toggleFavorite}
           aria-label="Toggle favorite"
-          className="absolute right-5 top-5 h-8 w-8 rounded-full bg-card/90 text-muted-foreground hover:bg-card hover:text-destructive backdrop-blur-md shadow-xs transition-colors"
+          className="absolute right-5 top-5 h-8 w-8 rounded-full bg-white/90 text-slate-700 hover:bg-white hover:text-pink-600 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:bg-slate-900 backdrop-blur-md shadow-xs transition-colors"
         >
           <Heart className={`h-4 w-4 ${favorited ? "fill-destructive text-destructive" : ""}`} />
         </Button>
