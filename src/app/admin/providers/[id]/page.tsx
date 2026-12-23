@@ -72,11 +72,14 @@ export default function AdminProviderDetailPage({ params }: { params: Promise<{ 
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/admin/providers/${id}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setData(d))
-      .finally(() => setLoading(false));
+    const t = setTimeout(() => {
+      setLoading(true);
+      fetch(`/api/admin/providers/${id}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setData(d))
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(t);
   }, [id]);
 
   if (loading) {

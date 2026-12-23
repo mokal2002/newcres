@@ -35,14 +35,17 @@ export default function AdminAuditLogsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/admin/audit-logs?page=${page}`)
-      .then((r) => (r.ok ? r.json() : { logs: [], totalPages: 1 }))
-      .then((d) => {
-        setLogs(d.logs || []);
-        setTotalPages(d.totalPages || 1);
-      })
-      .finally(() => setLoading(false));
+    const t = setTimeout(() => {
+      setLoading(true);
+      fetch(`/api/admin/audit-logs?page=${page}`)
+        .then((r) => (r.ok ? r.json() : { logs: [], totalPages: 1 }))
+        .then((d) => {
+          setLogs(d.logs || []);
+          setTotalPages(d.totalPages || 1);
+        })
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(t);
   }, [page]);
 
   return (

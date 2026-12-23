@@ -86,7 +86,10 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
   }
 
   useEffect(() => {
-    loadData();
+    const t = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [userId]);
 
   function openCreate() {

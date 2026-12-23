@@ -64,7 +64,10 @@ export default function AdminWalletsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function submitAdjust(e: React.FormEvent) {

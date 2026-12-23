@@ -23,7 +23,12 @@ export default function AdminSmsTemplatesPage() {
     const res = await fetch("/api/admin/communication?kind=sms-templates");
     if (res.ok) setTemplates((await res.json()).templates || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

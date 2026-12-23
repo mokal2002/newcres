@@ -37,7 +37,12 @@ export default function AdminCouponsPage() {
     const res = await fetch("/api/admin/marketing?kind=coupons");
     if (res.ok) setCoupons((await res.json()).coupons || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();

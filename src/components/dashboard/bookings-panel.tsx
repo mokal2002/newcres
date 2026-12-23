@@ -94,12 +94,15 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   }
 
   useEffect(() => {
-    loadBookings();
-    if (role === "PROVIDER") {
-      fetch("/api/staff")
-        .then((r) => (r.ok ? r.json() : { staff: [] }))
-        .then((d) => setStaffList(d.staff || []));
-    }
+    const t = setTimeout(() => {
+      void loadBookings();
+      if (role === "PROVIDER") {
+        fetch("/api/staff")
+          .then((r) => (r.ok ? r.json() : { staff: [] }))
+          .then((d) => setStaffList(d.staff || []));
+      }
+    }, 0);
+    return () => clearTimeout(t);
   }, [role]);
 
   async function updateStatus(id: string, status: string, cancellationReason?: string) {
@@ -190,7 +193,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
       }
 
       if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+        window.location.assign(data.checkoutUrl);
         return;
       }
 

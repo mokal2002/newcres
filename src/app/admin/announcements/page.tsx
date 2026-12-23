@@ -25,7 +25,12 @@ export default function AdminAnnouncementsPage() {
     const res = await fetch("/api/admin/marketing?kind=announcements");
     if (res.ok) setItems((await res.json()).announcements || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();

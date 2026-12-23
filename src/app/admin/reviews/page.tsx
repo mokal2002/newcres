@@ -31,7 +31,10 @@ export default function AdminReviewsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function moderate(id: string, status: "APPROVED" | "REJECTED") {

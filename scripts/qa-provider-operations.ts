@@ -1,10 +1,11 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

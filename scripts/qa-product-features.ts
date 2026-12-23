@@ -1,10 +1,11 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -36,14 +37,14 @@ async function main() {
   const okPw = await fetch(`${BASE}/api/auth/change-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ currentPassword: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()), newPassword: "NewQaPass123!" }),
+    body: JSON.stringify({ currentPassword: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()), newPassword: "NewQaPass123!" }),
   });
   assert.equal(okPw.status, 200);
   // Restore original password
   await fetch(`${BASE}/api/auth/change-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ currentPassword: "NewQaPass123!", newPassword: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
+    body: JSON.stringify({ currentPassword: "NewQaPass123!", newPassword: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   pass("Customer change-password rejects wrong password (400) and updates valid password (200)");
 
@@ -143,6 +144,9 @@ async function main() {
   await fetch(`${BASE}/api/admin/cms?kind=page&id=${cmsJson.page.id}`, { method: "DELETE", headers: { Cookie: admin.cookie } });
   pass("Public /faq, /blog, and /p/[slug] CMS routes render HTTP 200");
 
+  await prisma.refundRequest.deleteMany({ where: { bookingId: bId } });
+  await prisma.payment.deleteMany({ where: { bookingId: bId } });
+  await prisma.commission.deleteMany({ where: { bookingId: bId } });
   await prisma.booking.delete({ where: { id: bId } });
   console.log(`\nPRODUCT FEATURES SUMMARY: ${passed} passed, 0 failed.`);
 }

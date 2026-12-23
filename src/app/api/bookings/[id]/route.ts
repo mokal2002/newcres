@@ -9,6 +9,7 @@ import {
   computeBookingWindow,
   getExistingBookingWindow,
   intervalsOverlap,
+  validateSchedulingRules,
 } from "@/lib/scheduling";
 import type { Prisma } from "@prisma/client";
 
@@ -32,8 +33,19 @@ export async function PATCH(
     const booking = await prisma.booking.findUnique({
       where: { id },
       include: {
-        service: { select: { title: true, durationMinutes: true, servicePinCodes: true, inheritProviderPinCodes: true } },
-        provider: { select: { id: true, name: true, servicePinCodes: true } },
+        service: { select: { id: true, title: true, durationMinutes: true, openingHours: true, servicePinCodes: true, inheritProviderPinCodes: true } },
+        provider: {
+          select: {
+            id: true,
+            name: true,
+            servicePinCodes: true,
+            workingHours: true,
+            holidayDates: true,
+            bookingBufferMinutes: true,
+            minBookingNoticeMinutes: true,
+            maxAdvanceBookingDays: true,
+          },
+        },
         customer: { select: { email: true, name: true } },
       },
     });
@@ -163,7 +175,14 @@ export async function PATCH(
       }
     }
 
-    let validatedStaff: { id: string; userId: string | null; name: string } | null = null;
+    let validatedStaff: {
+      id: string;
+      userId: string | null;
+      name: string;
+      workingHours: unknown;
+      leaveDates: string[];
+      serviceIds: string[];
+    } | null = null;
     if (isStaffAssign) {
       if (!isProvider && !isAdmin) {
         return NextResponse.json({ error: "Only the owning provider or admin can assign staff." }, { status: 403 });
@@ -171,7 +190,16 @@ export async function PATCH(
       if (parsed.data.staffId) {
         const s = await prisma.staffMember.findUnique({
           where: { id: parsed.data.staffId },
-          select: { id: true, providerId: true, isActive: true, userId: true, name: true },
+          select: {
+            id: true,
+            providerId: true,
+            isActive: true,
+            userId: true,
+            name: true,
+            workingHours: true,
+            leaveDates: true,
+            serviceIds: true,
+          },
         });
         if (!s || s.providerId !== booking.providerId) {
           return NextResponse.json(
@@ -185,7 +213,7 @@ export async function PATCH(
             { status: 400 }
           );
         }
-        validatedStaff = { id: s.id, userId: s.userId, name: s.name };
+        validatedStaff = s;
       }
     }
 
@@ -202,15 +230,43 @@ export async function PATCH(
           ? Math.round((booking.endDate.getTime() - booking.startDate.getTime()) / 60_000)
           : booking.service.durationMinutes || 60;
       const win = computeBookingWindow(d, parsed.data.timeSlot!, duration);
-      if (win.startAt.getTime() < Date.now() - 60_000) {
-        return NextResponse.json(
-          { error: "Cannot reschedule to a date or time in the past." },
-          { status: 400 }
-        );
+      const scheduleCheck = validateSchedulingRules({
+        startAt: win.startAt,
+        endAt: win.endAt,
+        dateKey: win.dateKey,
+        service: { id: booking.service.id, openingHours: booking.service.openingHours },
+        provider: booking.provider,
+        staff: validatedStaff,
+      });
+      if (!scheduleCheck.ok) {
+        return NextResponse.json({ error: scheduleCheck.error }, { status: scheduleCheck.status });
       }
       nextStartDate = win.startAt;
       nextEndDate = win.endAt;
       nextTimeSlot = parsed.data.timeSlot!;
+    }
+
+    if (validatedStaff && !isReschedule) {
+      const assignWin = getExistingBookingWindow(
+        { startDate: nextStartDate, endDate: nextEndDate, timeSlot: nextTimeSlot },
+        booking.service.durationMinutes || 60
+      );
+      const assignDateKey = assignWin.startAt.toISOString().slice(0, 10);
+      if ((validatedStaff.leaveDates ?? []).includes(assignDateKey)) {
+        return NextResponse.json(
+          { error: "Selected staff member is on leave on this date." },
+          { status: 409 }
+        );
+      }
+      if (
+        (validatedStaff.serviceIds ?? []).length > 0 &&
+        !validatedStaff.serviceIds.includes(booking.service.id)
+      ) {
+        return NextResponse.json(
+          { error: "Selected staff member is not assigned to perform this service." },
+          { status: 400 }
+        );
+      }
     }
 
     const existingHistory = Array.isArray(booking.statusHistory)
@@ -441,6 +497,7 @@ export async function PATCH(
         create: {
           bookingId: booking.id,
           providerId: booking.providerId,
+          currency: booking.currency || "INR",
           grossAmount: gross,
           rate,
           feeAmount: fee,

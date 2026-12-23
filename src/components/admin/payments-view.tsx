@@ -57,7 +57,10 @@ export function PaymentsView({
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [view]);
 
   async function verify(paymentId: string, status: "PAID" | "FAILED") {

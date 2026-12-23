@@ -45,11 +45,18 @@ export function MessagesPanel({ currentUserId }: { currentUserId: string }) {
   }
 
   useEffect(() => {
-    loadConvos();
+    const t = setTimeout(() => {
+      void loadConvos();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
-    if (activeId) loadThread(activeId);
+    if (!activeId) return;
+    const t = setTimeout(() => {
+      void loadThread(activeId);
+    }, 0);
+    return () => clearTimeout(t);
   }, [activeId]);
 
   async function sendMessage(e: React.FormEvent) {

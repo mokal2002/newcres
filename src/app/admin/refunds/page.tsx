@@ -51,7 +51,10 @@ export default function AdminRefundsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function confirmAction() {

@@ -32,8 +32,8 @@ export default function AdminAbuseReportsPage() {
   const [reports, setReports] = useState<AbuseRow[]>([]);
   const [loading, setLoading] = useState(true);
 
-  async function load() {
-    setLoading(true);
+  async function load(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     try {
       const res = await fetch("/api/admin/abuse-reports");
       if (res.ok) {
@@ -46,7 +46,18 @@ export default function AdminAbuseReportsPage() {
   }
 
   useEffect(() => {
-    load();
+    let active = true;
+    fetch("/api/admin/abuse-reports")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (active && d) setReports(d.reports || []);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function updateReport(id: string, status: "RESOLVED" | "DISMISSED") {

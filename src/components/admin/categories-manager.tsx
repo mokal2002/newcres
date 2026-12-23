@@ -68,7 +68,10 @@ export function CategoriesManager({ mode }: { mode: "categories" | "subcategorie
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   const topCategories = allCategories.filter((c) => !c.parentId);

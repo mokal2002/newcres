@@ -23,7 +23,12 @@ export default function AdminPluginsPage() {
     const res = await fetch("/api/admin/system?kind=plugins");
     if (res.ok) setItems((await res.json()).integrations || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function toggle(key: string, enabled: boolean) {
     const res = await fetch("/api/admin/system", {

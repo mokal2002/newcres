@@ -135,8 +135,22 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const bookingCount = await prisma.booking.count({ where: { serviceId: id } });
+    if (bookingCount > 0) {
+      const archived = await prisma.service.update({
+        where: { id },
+        data: { status: "ARCHIVED" },
+      });
+      return NextResponse.json({
+        ok: true,
+        archived: true,
+        service: archived,
+        message: "Service has historical bookings and was archived to preserve records.",
+      });
+    }
+
     await prisma.service.delete({ where: { id } });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, archived: false });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

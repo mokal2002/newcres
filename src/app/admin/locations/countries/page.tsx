@@ -20,7 +20,12 @@ export default function AdminCountriesPage() {
     const res = await fetch("/api/admin/locations?kind=countries");
     if (res.ok) setCountries((await res.json()).countries || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

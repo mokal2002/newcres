@@ -17,7 +17,12 @@ export default function AdminBlogCategoriesPage() {
     const res = await fetch("/api/admin/cms?kind=blog-categories");
     if (res.ok) setCats((await res.json()).categories || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

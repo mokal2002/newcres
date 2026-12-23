@@ -11,6 +11,7 @@ import {
   computeBookingWindow,
   getExistingBookingWindow,
   intervalsOverlap,
+  validateSchedulingRules,
 } from "@/lib/scheduling";
 
 export async function GET(request: Request) {
@@ -150,7 +151,17 @@ export async function POST(request: Request) {
       where: { id: serviceId },
       include: {
         provider: {
-          select: { id: true, name: true, email: true, servicePinCodes: true },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            servicePinCodes: true,
+            workingHours: true,
+            holidayDates: true,
+            bookingBufferMinutes: true,
+            minBookingNoticeMinutes: true,
+            maxAdvanceBookingDays: true,
+          },
         },
       },
     });
@@ -180,10 +191,25 @@ export async function POST(request: Request) {
     }
 
     let assignedStaffUserId: string | null = null;
+    let selectedStaff: {
+      id: string;
+      userId: string | null;
+      workingHours: unknown;
+      leaveDates: string[];
+      serviceIds: string[];
+    } | null = null;
     if (staffId) {
       const staffMember = await prisma.staffMember.findUnique({
         where: { id: staffId },
-        select: { id: true, providerId: true, isActive: true, userId: true },
+        select: {
+          id: true,
+          providerId: true,
+          isActive: true,
+          userId: true,
+          workingHours: true,
+          leaveDates: true,
+          serviceIds: true,
+        },
       });
       if (!staffMember || staffMember.providerId !== service.providerId || !staffMember.isActive) {
         return NextResponse.json(
@@ -192,6 +218,7 @@ export async function POST(request: Request) {
         );
       }
       assignedStaffUserId = staffMember.userId;
+      selectedStaff = staffMember;
     }
 
     const parsedDate = new Date(startDate);
@@ -221,12 +248,19 @@ export async function POST(request: Request) {
       pricing.effectiveDurationMinutes
     );
 
-    if (startAt.getTime() < Date.now() - 60_000) {
-      return NextResponse.json(
-        { error: "Cannot book a date or time in the past." },
-        { status: 400 }
-      );
+    const scheduleCheck = validateSchedulingRules({
+      startAt,
+      endAt,
+      dateKey,
+      service: { id: service.id, openingHours: service.openingHours },
+      provider: service.provider,
+      staff: selectedStaff,
+    });
+    if (!scheduleCheck.ok) {
+      return NextResponse.json({ error: scheduleCheck.error }, { status: scheduleCheck.status });
     }
+
+    const bufferMinutes = service.provider.bookingBufferMinutes ?? 0;
 
     const initialStatus =
       service.priceType === "STARTING_FROM"
@@ -264,7 +298,7 @@ export async function POST(request: Request) {
 
         const hasStaffConflict = staffDayBookings.some((b) => {
           const w = getExistingBookingWindow(b, b.service.durationMinutes);
-          return intervalsOverlap(startAt, endAt, w.startAt, w.endAt);
+          return intervalsOverlap(startAt, endAt, w.startAt, w.endAt, bufferMinutes);
         });
         if (hasStaffConflict) {
           throw new Error("STAFF_CONFLICT");
@@ -294,7 +328,7 @@ export async function POST(request: Request) {
         }
         if (b.timeSlot === timeSlot && !staffId) return true;
         const w = getExistingBookingWindow(b, b.service.durationMinutes);
-        return intervalsOverlap(startAt, endAt, w.startAt, w.endAt);
+        return intervalsOverlap(startAt, endAt, w.startAt, w.endAt, bufferMinutes);
       });
 
       if (hasServiceOverlap) {
@@ -316,6 +350,8 @@ export async function POST(request: Request) {
         startDate: startAt,
         endDate: endAt,
         timeSlot,
+        currency: (service.currency || process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
+        unitPrice: Number(service.price),
         totalPrice: pricing.totalPrice,
         platformFee: pricing.platformFee,
         providerEarnings: pricing.providerEarnings,

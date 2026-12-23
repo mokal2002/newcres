@@ -1,10 +1,11 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -49,17 +50,17 @@ async function main() {
   const sb1Create = await fetch(`${BASE}/api/staff`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: provB.cookie },
-    body: JSON.stringify({ name: "Staff B1", email: b1Email, role: "Plumber", password: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
+    body: JSON.stringify({ name: "Staff B1", email: b1Email, role: "Plumber", password: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   const sb2Create = await fetch(`${BASE}/api/staff`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: provB.cookie },
-    body: JSON.stringify({ name: "Staff B2", email: b2Email, role: "Electrician", password: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
+    body: JSON.stringify({ name: "Staff B2", email: b2Email, role: "Electrician", password: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   assert.equal(sb1Create.status, 201);
   assert.equal(sb2Create.status, 201);
   const staffB1Rec = (await sb1Create.json()).member;
-  const staffB2Rec = (await sb2Create.json()).member;
+  await sb2Create.json();
 
   const staffB1 = await login(b1Email);
   const staffB2 = await login(b2Email);

@@ -55,7 +55,10 @@ export default function AdminPayoutsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function processPayout(payoutId: string, status: "PAID" | "REJECTED", ref?: string) {

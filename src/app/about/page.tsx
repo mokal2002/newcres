@@ -1,4 +1,4 @@
-import { ShieldCheck, Users, Award, Sparkles } from "lucide-react";
+import { ShieldCheck, Users, Award } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";

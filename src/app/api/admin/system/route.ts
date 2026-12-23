@@ -99,7 +99,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdmin();
+    await requireAdmin();
     const body = await request.json();
     if (body.kind === "menu") {
       const menu = await prisma.navigationMenu.update({

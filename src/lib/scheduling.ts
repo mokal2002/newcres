@@ -70,8 +70,139 @@ export function getExistingBookingWindow(
   return { startAt: parsed.startAt, endAt: parsed.endAt };
 }
 
-export function intervalsOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
-  return aStart.getTime() < bEnd.getTime() && aEnd.getTime() > bStart.getTime();
+export function intervalsOverlap(
+  aStart: Date,
+  aEnd: Date,
+  bStart: Date,
+  bEnd: Date,
+  bufferMinutes = 0
+): boolean {
+  const bufMs = Math.max(0, bufferMinutes) * 60_000;
+  return aStart.getTime() < bEnd.getTime() + bufMs && aEnd.getTime() + bufMs > bStart.getTime();
+}
+
+export interface WorkingHoursDay {
+  enabled?: boolean;
+  start?: string;
+  end?: string;
+}
+
+const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+
+function checkWorkingHoursForWindow(
+  hoursMap: unknown,
+  startAt: Date,
+  endAt: Date,
+  label: string
+): string | null {
+  if (!hoursMap || typeof hoursMap !== "object" || Array.isArray(hoursMap)) {
+    return null;
+  }
+  const record = hoursMap as Record<string, WorkingHoursDay | undefined>;
+  const dayKey = WEEKDAY_KEYS[startAt.getDay()];
+  const dayCfg = record[dayKey] ?? record[String(startAt.getDay())];
+  if (!dayCfg) return null;
+  if (dayCfg.enabled === false) {
+    return `${label} is closed on ${dayKey.toUpperCase()}.`;
+  }
+  const openMin = parseTimeSlotMinutes(dayCfg.start);
+  const closeMin = parseTimeSlotMinutes(dayCfg.end);
+  if (openMin === null || closeMin === null) return null;
+
+  const startMin = startAt.getHours() * 60 + startAt.getMinutes();
+  const endMin = endAt.getHours() * 60 + endAt.getMinutes();
+  if (startMin < openMin || endMin > closeMin) {
+    return `${label} working hours on ${dayKey.toUpperCase()} are ${dayCfg.start} - ${dayCfg.end}.`;
+  }
+  return null;
+}
+
+export function validateSchedulingRules(params: {
+  startAt: Date;
+  endAt: Date;
+  dateKey: string;
+  service: { id: string; openingHours?: unknown };
+  provider: {
+    workingHours?: unknown;
+    holidayDates?: string[] | null;
+    minBookingNoticeMinutes?: number | null;
+    maxAdvanceBookingDays?: number | null;
+  };
+  staff?: {
+    workingHours?: unknown;
+    leaveDates?: string[] | null;
+    serviceIds?: string[] | null;
+  } | null;
+}): { ok: true } | { ok: false; error: string; status: number } {
+  const nowMs = Date.now();
+  const minNotice = Math.max(0, params.provider.minBookingNoticeMinutes ?? 60);
+  if (params.startAt.getTime() < nowMs + minNotice * 60_000) {
+    return {
+      ok: false,
+      error:
+        minNotice > 0
+          ? `Bookings require at least ${minNotice} minutes advance notice.`
+          : "Cannot book a date or time in the past.",
+      status: 400,
+    };
+  }
+
+  const maxDays = Math.max(1, params.provider.maxAdvanceBookingDays ?? 90);
+  const maxAdvanceMs = nowMs + maxDays * 86_400_000;
+  if (params.startAt.getTime() > maxAdvanceMs) {
+    return {
+      ok: false,
+      error: `Bookings cannot be scheduled more than ${maxDays} days in advance.`,
+      status: 400,
+    };
+  }
+
+  if ((params.provider.holidayDates ?? []).includes(params.dateKey)) {
+    return {
+      ok: false,
+      error: "Provider is unavailable on the selected holiday date.",
+      status: 400,
+    };
+  }
+
+  const serviceHoursErr = checkWorkingHoursForWindow(
+    params.service.openingHours ?? params.provider.workingHours,
+    params.startAt,
+    params.endAt,
+    "Provider"
+  );
+  if (serviceHoursErr) {
+    return { ok: false, error: serviceHoursErr, status: 400 };
+  }
+
+  if (params.staff) {
+    if ((params.staff.leaveDates ?? []).includes(params.dateKey)) {
+      return {
+        ok: false,
+        error: "Selected staff member is on leave on this date.",
+        status: 409,
+      };
+    }
+    const allowedServices = params.staff.serviceIds ?? [];
+    if (allowedServices.length > 0 && !allowedServices.includes(params.service.id)) {
+      return {
+        ok: false,
+        error: "Selected staff member is not assigned to perform this service.",
+        status: 400,
+      };
+    }
+    const staffHoursErr = checkWorkingHoursForWindow(
+      params.staff.workingHours,
+      params.startAt,
+      params.endAt,
+      "Staff member"
+    );
+    if (staffHoursErr) {
+      return { ok: false, error: staffHoursErr, status: 400 };
+    }
+  }
+
+  return { ok: true };
 }
 
 export function calculateBookingPricing(params: {

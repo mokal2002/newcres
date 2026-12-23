@@ -27,7 +27,12 @@ export default function AdminPagesListPage() {
     const res = await fetch("/api/admin/cms?kind=pages");
     if (res.ok) setPages((await res.json()).pages || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();

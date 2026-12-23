@@ -30,7 +30,12 @@ export default function AdminContactMessagesPage() {
     const res = await fetch("/api/admin/communication?kind=contact-messages");
     if (res.ok) setMessages((await res.json()).messages || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function sendReply(e: React.FormEvent) {
     e.preventDefault();

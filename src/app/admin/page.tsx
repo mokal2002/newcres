@@ -96,11 +96,14 @@ export default function SuperAdminOverviewPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/admin/overview?range=${range}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setData(d))
-      .finally(() => setLoading(false));
+    const t = setTimeout(() => {
+      setLoading(true);
+      fetch(`/api/admin/overview?range=${range}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setData(d))
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(t);
   }, [range]);
 
   const m = data?.metrics;

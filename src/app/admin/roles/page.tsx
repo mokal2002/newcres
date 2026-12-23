@@ -54,7 +54,10 @@ export default function AdminRolesPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   function togglePerm(roleName: string, perm: string) {

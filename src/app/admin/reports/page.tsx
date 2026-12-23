@@ -30,11 +30,14 @@ export default function AdminReportsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/admin/reports?type=${type}`)
-      .then((r) => (r.ok ? r.json() : { rows: [] }))
-      .then((d) => setRows(d.rows || []))
-      .finally(() => setLoading(false));
+    const t = setTimeout(() => {
+      setLoading(true);
+      fetch(`/api/admin/reports?type=${type}`)
+        .then((r) => (r.ok ? r.json() : { rows: [] }))
+        .then((d) => setRows(d.rows || []))
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(t);
   }, [type]);
 
   return (

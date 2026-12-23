@@ -31,7 +31,7 @@ export async function GET(request: Request) {
     }
 
     const andConditions: Prisma.ServiceWhereInput[] = [];
-    let where: Prisma.ServiceWhereInput = {};
+    const where: Prisma.ServiceWhereInput = {};
 
     if (scope === "mine") {
       const sessionUser = await getSessionUser();
@@ -186,6 +186,7 @@ export async function POST(request: Request) {
         description: data.description,
         shortDescription: data.shortDescription || data.description.slice(0, 160),
         price: data.price,
+        currency: (process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
         priceType: data.priceType,
         durationMinutes: data.durationMinutes,
         categoryId: data.categoryId,

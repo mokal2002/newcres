@@ -67,7 +67,10 @@ export function UsersManager({
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [page, role]);
 
   async function updateUser(userId: string, payload: Record<string, unknown>, msg: string) {

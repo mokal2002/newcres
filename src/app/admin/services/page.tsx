@@ -65,7 +65,10 @@ export default function AdminServicesPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [page, status, categoryId]);
 
   async function patchService(id: string, payload: Record<string, unknown>, msg: string) {

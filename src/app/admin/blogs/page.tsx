@@ -31,7 +31,12 @@ export default function AdminBlogsPage() {
       setCategories(d.categories || []);
     }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();

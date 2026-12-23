@@ -20,7 +20,10 @@ export default function AdminReviewTypesPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function add(e: React.FormEvent) {

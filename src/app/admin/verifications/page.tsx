@@ -43,7 +43,10 @@ export default function AdminVerificationsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function decide(id: string, status: "APPROVED" | "REJECTED") {

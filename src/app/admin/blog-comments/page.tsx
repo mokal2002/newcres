@@ -15,7 +15,12 @@ export default function AdminBlogCommentsPage() {
     const res = await fetch("/api/admin/cms?kind=blog-comments");
     if (res.ok) setComments((await res.json()).comments || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function setStatus(id: string, status: "APPROVED" | "REJECTED") {
     await fetch("/api/admin/cms", {

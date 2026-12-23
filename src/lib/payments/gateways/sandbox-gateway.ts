@@ -74,7 +74,7 @@ export class SandboxGateway implements PaymentGateway {
     return { externalOrderId, status: "PAID" };
   }
 
-  async refundPayment(input: RefundRequestInput): Promise<RefundResult> {
+  async refundPayment(_input: RefundRequestInput): Promise<RefundResult> {
     return {
       refunded: true,
       externalRefundId: `sandbox_refund_${Date.now()}`,

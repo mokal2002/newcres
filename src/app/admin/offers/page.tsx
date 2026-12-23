@@ -46,7 +46,10 @@ export default function AdminOffersPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function updateStatus(id: string, status: "OPEN" | "CLOSED") {

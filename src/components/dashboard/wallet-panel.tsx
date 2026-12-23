@@ -50,7 +50,10 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
   }
 
   useEffect(() => {
-    loadWallet();
+    const t = setTimeout(() => {
+      void loadWallet();
+    }, 0);
+    return () => clearTimeout(t);
   }, [role]);
 
   async function requestPayout() {

@@ -20,7 +20,12 @@ export default function AdminMenusPage() {
     const res = await fetch("/api/admin/system?kind=menus");
     if (res.ok) setMenus((await res.json()).menus || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

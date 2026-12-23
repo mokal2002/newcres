@@ -34,7 +34,10 @@ export function NotificationsPanel() {
   }
 
   useEffect(() => {
-    loadNotifications();
+    const t = setTimeout(() => {
+      void loadNotifications();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function markAllRead() {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = process.env.QA_BASE_URL || "http://localhost:3000";
@@ -217,7 +217,92 @@ async function main() {
     assert.equal(selfRev.status, 403, "Provider self-review must be rejected with 403");
     pass("Verified booking review rule enforced (403 for unbooked customer & self-review)");
 
-    console.log("\nINDUSTRY AUDIT VERIFICATION SUMMARY: All 8 targeted checks passed.");
+    // 9. Phase 4 Scheduling Rules: holidayDates, workingHours, staff leaveDates, skill serviceIds, bufferMinutes
+    const holidayDate = new Date(Date.now() + 50 * 86_400_000).toISOString().slice(0, 10);
+    const workDate = new Date(Date.now() + 51 * 86_400_000).toISOString().slice(0, 10);
+    const weekdayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(workDate).getDay()];
+
+    await prisma.user.update({
+      where: { id: provA.user.id },
+      data: {
+        holidayDates: [holidayDate],
+        bookingBufferMinutes: 30,
+        workingHours: { [weekdayKey]: { enabled: true, start: "09:00 AM", end: "05:00 PM" } },
+      },
+    });
+    await prisma.staffMember.update({
+      where: { id: staffRecA1.id },
+      data: { leaveDates: [workDate], serviceIds: [svcClean.id] },
+    });
+
+    try {
+      const holRes = await fetch(`${BASE}/api/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+        body: JSON.stringify({ serviceId: svcClean.id, startDate: holidayDate, timeSlot: "10:00 AM", servicePinCode: "400001" }),
+      });
+      assert.equal(holRes.status, 400, "Provider holiday date must reject booking (400)");
+
+      const outHoursRes = await fetch(`${BASE}/api/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+        body: JSON.stringify({ serviceId: svcClean.id, startDate: workDate, timeSlot: "06:00 PM", servicePinCode: "400001" }),
+      });
+      assert.equal(outHoursRes.status, 400, "Booking outside provider working hours must be rejected (400)");
+
+      const leaveRes = await fetch(`${BASE}/api/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+        body: JSON.stringify({ serviceId: svcClean.id, startDate: workDate, timeSlot: "10:00 AM", staffId: staffRecA1.id, servicePinCode: "400001" }),
+      });
+      assert.equal(leaveRes.status, 409, "Staff on leave must reject booking (409)");
+
+      const skillRes = await fetch(`${BASE}/api/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+        body: JSON.stringify({ serviceId: svcPlumb.id, startDate: futureDate2, timeSlot: "04:00 PM", staffId: staffRecA1.id, servicePinCode: "400001" }),
+      });
+      assert.equal(skillRes.status, 400, "Unqualified staff skill must reject booking (400)");
+
+      // Buffer test: b1 is at futureDate2 09:00 AM (90m -> ends 10:30 AM); 10:45 AM is within 30m buffer
+      const bufRes = await fetch(`${BASE}/api/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cust2.cookie },
+        body: JSON.stringify({ serviceId: svcClean.id, startDate: futureDate2, timeSlot: "10:45 AM", servicePinCode: "400001" }),
+      });
+      if (bufRes.status === 201) {
+        const bj = await bufRes.json();
+        createdBookingIds.push(bj.booking.id);
+      }
+      assert.equal(bufRes.status, 409, "Booking inside 30-min buffer must be rejected (409)");
+    } finally {
+      await prisma.user.update({
+        where: { id: provA.user.id },
+        data: { holidayDates: [], bookingBufferMinutes: 0, workingHours: Prisma.DbNull },
+      });
+      await prisma.staffMember.update({
+        where: { id: staffRecA1.id },
+        data: { leaveDates: [], serviceIds: [] },
+      });
+    }
+    pass("Phase 4 scheduling rules (holidays, working hours, staff leave, skill check, buffer) verified");
+
+    // 10. Phase 2 Retention & Phase 5 Currency Snapshot
+    const delSvcRes = await fetch(`${BASE}/api/services/${svcClean.id}`, {
+      method: "DELETE",
+      headers: { Cookie: provA.cookie },
+    });
+    assert.equal(delSvcRes.status, 200);
+    const delSvcJson = await delSvcRes.json();
+    assert.equal(delSvcJson.archived, true, "Service with bookings must archive instead of hard-deleting");
+    await prisma.service.update({ where: { id: svcClean.id }, data: { status: "PUBLISHED" } });
+
+    const b1Db = await prisma.booking.findUniqueOrThrow({ where: { id: b1.id } });
+    assert.equal(b1Db.currency, "INR");
+    assert.equal(Number(b1Db.unitPrice), Number(svcClean.price));
+    pass("Phase 2 archive-on-delete retention & Phase 5 currency/unitPrice snapshot verified");
+
+    console.log("\nINDUSTRY AUDIT VERIFICATION SUMMARY: All 10 targeted checks passed.");
   } finally {
     if (createdBookingIds.length > 0) {
       await prisma.notification.deleteMany({

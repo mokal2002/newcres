@@ -24,7 +24,12 @@ export default function AdminTestimonialsPage() {
     const res = await fetch("/api/admin/cms?kind=testimonials");
     if (res.ok) setItems((await res.json()).testimonials || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();

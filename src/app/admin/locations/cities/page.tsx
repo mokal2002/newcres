@@ -25,7 +25,12 @@ export default function AdminCitiesPage() {
       if (d.states?.[0] && !stateId) setStateId(d.states[0].id);
     }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

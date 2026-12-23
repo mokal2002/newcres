@@ -83,7 +83,10 @@ export function AdminPanel() {
   }
 
   useEffect(() => {
-    loadOverview();
+    const t = setTimeout(() => {
+      void loadOverview();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function toggleVerify(userId: string, current: boolean) {

@@ -46,7 +46,10 @@ export default function AdminMembershipsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function createPlan(e: React.FormEvent) {

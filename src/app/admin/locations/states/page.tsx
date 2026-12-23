@@ -25,7 +25,12 @@ export default function AdminStatesPage() {
       if (d.countries?.[0] && !countryId) setCountryId(d.countries[0].id);
     }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

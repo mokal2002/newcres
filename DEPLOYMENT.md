@@ -11,12 +11,15 @@ Copy `.env.example` to `.env` and configure:
 > **Note**: In `NODE_ENV=production`, `src/lib/env.ts` enforces `AUTH_SECRET` (>= 32 chars) and `src/app/api/payments/checkout/route.ts` blocks sandbox payments unless `STRIPE_SECRET_KEY` is configured.
 
 ## 2. Docker & Database Migrations
+Production deployments **must** use committed Prisma migrations (`prisma/migrations/`) via `prisma migrate deploy` — never `prisma db push` or `prisma migrate reset`:
 ```bash
 docker compose up -d postgres
 npx prisma migrate deploy
-npm run db:seed   # Optional: initial admin/demo accounts & WP catalog
+npx prisma generate
+node scripts/bootstrap-super-admin.mjs superadmin@yourdomain.com "<StrongPassword>"
 docker compose up -d --build app
 ```
+> If migrating an existing pre-migration database that already matches the `0000_init` schema, baseline it once with `npx prisma migrate resolve --applied 0000_init` before running `npx prisma migrate deploy`. See `docs/CRESCENT_DATABASE_MIGRATION_STRATEGY.md`.
 
 ## 3. SSL & Reverse Proxy (Nginx Example)
 Terminate TLS 1.2/1.3 at Nginx or Cloudflare in front of `localhost:3000`:

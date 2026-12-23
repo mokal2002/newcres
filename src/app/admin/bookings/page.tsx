@@ -77,7 +77,10 @@ export default function AdminBookingsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [page, status, paymentStatus]);
 
   async function updateStatus(bookingId: string, nextStatus: string) {

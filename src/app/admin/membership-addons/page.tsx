@@ -35,7 +35,10 @@ export default function AdminMembershipAddonsPage() {
   }
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function create(e: React.FormEvent) {

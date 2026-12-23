@@ -80,7 +80,10 @@ export function StaffPanel() {
   }
 
   useEffect(() => {
-    loadStaff();
+    const t = setTimeout(() => {
+      void loadStaff();
+    }, 0);
+    return () => clearTimeout(t);
   }, [activeFilter]);
 
   async function handleAddStaff(e: React.FormEvent) {

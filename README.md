@@ -52,11 +52,14 @@ Modern full-stack service marketplace built with **Next.js 16 (App Router)**, **
    docker compose up -d postgres
    ```
 
-5. **Push Prisma schema, generate client, and seed demo data:**
+5. **Apply committed Prisma migrations, generate client, and optionally seed local QA data:**
    ```bash
-   npx prisma db push
+   npx prisma migrate deploy
    npx prisma generate
-   npm run db:seed
+   ```
+   For local development/QA only (requires `QA_SEED_PASSWORD` in `.env`):
+   ```bash
+   node scripts/qa-seed.mjs
    ```
 
 6. **Bootstrap the first `SUPER_ADMIN` account (CLI-only):**
@@ -73,32 +76,41 @@ Modern full-stack service marketplace built with **Next.js 16 (App Router)**, **
 
 ---
 
-## Default Seeded Accounts (Local Dev)
+## Local QA Accounts (`@crescent.local`)
 
-- **Admin**: `admin@truelysell.local` / `Admin123!`
-- **Provider**: `provider@truelysell.local` / `Provider123!`
-- **Staff**: `staff@crescent.local` / `Staff123!`
-- **Customer**: `customer@truelysell.local` / `Customer123!`
+All local QA accounts are created by `node scripts/qa-seed.mjs` using the password configured in `QA_SEED_PASSWORD` (never committed to Git). See [docs/CRESCENT_LOCAL_TEST_ENVIRONMENT.md](docs/CRESCENT_LOCAL_TEST_ENVIRONMENT.md) for the full directory:
+
+- **Super Admin**: `qa-superadmin@crescent.local` (bootstrapped via `scripts/bootstrap-super-admin.mjs`)
+- **Admin**: `qa-admin@crescent.local`
+- **Providers**: `qa-provider-a@crescent.local`, `qa-provider-b@crescent.local`
+- **Staff**: `qa-staff-a1@crescent.local`, `qa-staff-a2@crescent.local`, `qa-staff-b1@crescent.local`, `qa-staff-b2@crescent.local`
+- **Customers**: `qa-customer-1@crescent.local`, `qa-customer-2@crescent.local`, `qa-customer-3@crescent.local`
+
+> **Production Note:** Do **not** run `qa-seed.mjs` or `db:seed` in production. Use `node scripts/bootstrap-super-admin.mjs <email> "<strong-password>"` to create the initial production `SUPER_ADMIN`.
 
 ---
 
 ## Verification & Testing
 
-Run TypeScript check and production build:
+Run TypeScript, ESLint, and production build checks:
 ```bash
 npx tsc --noEmit
+npm run lint
 npm run build
 ```
 
 Run isolated QA & Playwright suites (with the dev server running on `http://localhost:3000`):
 ```bash
-node scripts/qa-seed.mjs
+npx tsx scripts/qa-industry-audit.ts
+npx tsx scripts/qa-provider-operations.ts
+npx tsx scripts/qa-multi-provider-isolation.ts
 npx tsx scripts/qa-admin-superadmin.ts
 npx tsx scripts/qa-marketplace-workflows.ts
 npx tsx scripts/qa-product-features.ts
+npx tsx scripts/qa-payment-audit-tests.ts
+node scripts/qa-payment-gateway-tests.mjs
 node scripts/qa-full-suite.mjs
 npx playwright test
-node scripts/qa-reset.mjs
 ```
 
 ---

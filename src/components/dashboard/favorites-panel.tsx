@@ -32,7 +32,10 @@ export function FavoritesPanel() {
   }
 
   useEffect(() => {
-    loadFavorites();
+    const t = setTimeout(() => {
+      void loadFavorites();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function removeFavorite(serviceId: string) {

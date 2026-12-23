@@ -24,7 +24,12 @@ export default function AdminFaqsPage() {
     const res = await fetch("/api/admin/cms?kind=faqs");
     if (res.ok) setFaqs((await res.json()).faqs || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();

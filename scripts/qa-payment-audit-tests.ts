@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import Stripe from "stripe";
@@ -10,7 +11,7 @@ import { PaymentService } from "../src/lib/payments/payment-service";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -320,7 +321,6 @@ async function main() {
   process.env.STRIPE_SECRET_KEY = "sk_test_mock_key";
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_mock_secret";
   const dupEvtId = `evt_dup_audit_${Date.now()}`;
-  const whPayload = JSON.stringify({ eventId: dupEvtId, eventType: "ignored" });
   // Ensure sandbox webhook can record an eventId or test Stripe duplicate check
   await prisma.payment.update({
     where: { id: stripePendingTx.id },
@@ -352,8 +352,8 @@ async function main() {
   process.env.RAZORPAY_KEY_SECRET = "rzp_test_mock_secret";
   process.env.DEFAULT_CURRENCY = "GBP";
   await assert.rejects(
-    () =>
-      PaymentService.initiateCheckout(booking.id, {
+    async () =>
+      PaymentService.initiateCheckout((await prisma.booking.create({ data: { bookingNumber: `TS-GBP-${Date.now().toString().slice(-5)}`, serviceId: svc.id, customerId: custId, providerId: svc.providerId, status: "PAY_TO_CONFIRM", paymentStatus: "UNPAID", currency: "GBP", startDate: new Date(Date.now() + 28 * 86_400_000), timeSlot: "17:00", totalPrice: 120, platformFee: 12, providerEarnings: 108 } })).id, {
         id: custId,
         email: "qa-customer-1@crescent.local",
         name: "QA Customer 1",
@@ -429,7 +429,11 @@ async function main() {
   pass("Complete 7-step lifecycle: Book -> Pay -> Provider -> Commission -> Refund -> Admin History");
 
   // Cleanup audit test bookings
-  await prisma.booking.deleteMany({ where: { id: { in: [booking.id, raceBooking.id, e2eBookingId] } } });
+  const cleanupIds = [booking.id, raceBooking.id, e2eBookingId];
+  await prisma.refundRequest.deleteMany({ where: { bookingId: { in: cleanupIds } } });
+  await prisma.payment.deleteMany({ where: { bookingId: { in: cleanupIds } } });
+  await prisma.commission.deleteMany({ where: { bookingId: { in: cleanupIds } } });
+  await prisma.booking.deleteMany({ where: { id: { in: cleanupIds } } });
 
   console.log(`\nPAYMENT AUDIT SUMMARY: ${passed} passed, 0 failed.`);
 }

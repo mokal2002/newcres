@@ -1,10 +1,11 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -62,7 +63,7 @@ async function main() {
   pass("Marketplace discovery filters (/services + /api/services) return 200 with matching results");
 
   // 2. Concurrent slot collision test
-  const slotDate = new Date(Date.now() + 45 * 86_400_000).toISOString().slice(0, 10);
+  const slotDate = new Date(Date.now() + (35 + Math.floor(Math.random() * 15)) * 86_400_000).toISOString().slice(0, 10);
   const slotTime = "10:00 AM";
   const [bA, bB] = await Promise.all([
     fetch(`${BASE}/api/bookings`, {
@@ -133,7 +134,7 @@ async function main() {
   pass("Booking transition guards (409 on unpaid PAID/IN_PROGRESS/COMPLETED) and RBAC (403) enforced");
 
   // 4. Reschedule booking
-  const newDate = new Date(Date.now() + 46 * 86_400_000).toISOString().slice(0, 10);
+  const newDate = new Date(Date.now() + (55 + Math.floor(Math.random() * 20)) * 86_400_000).toISOString().slice(0, 10);
   const reschedRes = await fetch(`${BASE}/api/bookings/${bookingId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Cookie: winnerCookie },
