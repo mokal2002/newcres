@@ -24,9 +24,21 @@ export async function GET(request: Request) {
     } else if (user.role === "STAFF") {
       const staffRecord = await prisma.staffMember.findFirst({
         where: { userId: user.id },
-        select: { id: true },
+        select: { id: true, providerId: true, isActive: true },
       });
-      where.staffId = staffRecord?.id ?? "__none__";
+      if (!staffRecord || !staffRecord.isActive) {
+        where.id = "__none__";
+      } else {
+        where.OR = [
+          { staffId: staffRecord.id },
+          {
+            providerId: staffRecord.providerId,
+            staffId: null,
+            staffAssignmentStatus: "OFFERED",
+            status: { notIn: ["COMPLETED", "CANCELLED", "EXPIRED"] },
+          },
+        ];
+      }
     } else if (user.role === "PROVIDER" || scope === "provider") {
       where.providerId = user.id;
     } else {

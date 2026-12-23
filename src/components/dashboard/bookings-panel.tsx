@@ -45,6 +45,8 @@ interface BookingItem {
   staffRejectionReason?: string | null;
   serviceAddress?: string | null;
   servicePinCode?: string | null;
+  notes?: string | null;
+  statusHistory?: { status?: string; staffAssignmentStatus?: string; actorRole?: string; note?: string; at?: string }[];
   review?: { id: string; rating: number } | null;
 }
 
@@ -76,6 +78,8 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   const [cancelReason, setCancelReason] = useState("");
   const [refundTarget, setRefundTarget] = useState<BookingItem | null>(null);
   const [refundReason, setRefundReason] = useState("");
+  const [staffFilter, setStaffFilter] = useState<"all" | "offered" | "pending" | "active" | "completed">("all");
+  const [historyTarget, setHistoryTarget] = useState<BookingItem | null>(null);
 
   async function loadBookings() {
     setLoading(true);
@@ -256,6 +260,35 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
     }
   }
 
+  async function offerToStaff(bookingId: string, staffOfferAction: "OFFER" | "CANCEL_OFFER") {
+    const res = await fetch(`/api/bookings/${bookingId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ staffOfferAction }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toast.error(d.error || "Could not update job offer");
+      return;
+    }
+    toast.success(
+      staffOfferAction === "OFFER"
+        ? "Job offered to all eligible active staff"
+        : "Job offer cancelled"
+    );
+    loadBookings();
+  }
+
+  const displayedBookings =
+    role !== "STAFF" || staffFilter === "all"
+      ? bookings
+      : bookings.filter((b) => {
+          if (staffFilter === "offered") return b.staffAssignmentStatus === "OFFERED";
+          if (staffFilter === "pending") return b.staffAssignmentStatus === "PENDING";
+          if (staffFilter === "completed") return b.status === "COMPLETED";
+          return !["COMPLETED", "CANCELLED", "EXPIRED"].includes(b.status) && b.staffAssignmentStatus === "ACCEPTED";
+        });
+
   if (loading) {
     return (
       <Card className="rounded-2xl border-border/80 shadow-xs">
@@ -285,8 +318,31 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                 : "My Bookings"}
         </CardTitle>
       </CardHeader>
-      <CardContent>
-        {bookings.length === 0 ? (
+      <CardContent className="space-y-4">
+        {role === "STAFF" && bookings.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["all", `All (${bookings.length})`],
+                ["offered", `Available Job Offers (${bookings.filter((b) => b.staffAssignmentStatus === "OFFERED").length})`],
+                ["pending", `Pending Acceptance (${bookings.filter((b) => b.staffAssignmentStatus === "PENDING").length})`],
+                ["active", `My Active Jobs (${bookings.filter((b) => b.staffAssignmentStatus === "ACCEPTED" && !["COMPLETED", "CANCELLED", "EXPIRED"].includes(b.status)).length})`],
+                ["completed", `Completed (${bookings.filter((b) => b.status === "COMPLETED").length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                variant={staffFilter === key ? "default" : "outline"}
+                onClick={() => setStaffFilter(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        )}
+        {displayedBookings.length === 0 ? (
           <EmptyStateCard
             icon={<Calendar className="h-6 w-6" />}
             title="No bookings found yet"
@@ -307,7 +363,7 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {bookings.map((b) => (
+                {displayedBookings.map((b) => (
                   <TableRow key={b.id}>
                     <TableCell className="font-mono text-xs">{b.bookingNumber}</TableCell>
                     <TableCell className="font-medium">{b.service.title}</TableCell>
@@ -315,6 +371,13 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                       {role === "CUSTOMER"
                         ? b.provider.businessName || b.provider.name
                         : b.customer.name}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setHistoryTarget(b)}
+                      >
+                        History
+                      </Button>
                     </TableCell>
                     <TableCell className="text-xs space-y-0.5">
                       <div>
@@ -327,9 +390,23 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                           {b.serviceAddress || ""}
                         </div>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setHistoryTarget(b)}
+                      >
+                        History
+                      </Button>
                     </TableCell>
                     <TableCell className="font-semibold">
                       {formatCurrency(b.totalPrice)}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setHistoryTarget(b)}
+                      >
+                        History
+                      </Button>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
@@ -344,12 +421,24 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                             Staff: {b.staff.name} ({b.staffAssignmentStatus || "PENDING"})
                           </span>
                         )}
+                        {!b.staff && b.staffAssignmentStatus === "OFFERED" && (
+                          <Badge variant="outline" className="text-[10px] border-purple-400/50 text-purple-600 dark:text-purple-400">
+                            Offered to Staff
+                          </Badge>
+                        )}
                         {!b.staff && b.staffAssignmentStatus === "REJECTED" && (
                           <span className="text-[10px] text-destructive">
                             Staff declined{b.staffRejectionReason ? `: ${b.staffRejectionReason}` : ""}
                           </span>
                         )}
                       </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setHistoryTarget(b)}
+                      >
+                        History
+                      </Button>
                     </TableCell>
                     <TableCell className="text-right space-x-1.5 whitespace-nowrap">
                       {role === "CUSTOMER" &&
@@ -398,6 +487,28 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                           className="gap-1"
                         >
                           <RotateCcw className="h-3.5 w-3.5" /> Refund
+                        </Button>
+                      )}
+                      {role === "PROVIDER" &&
+                        !["COMPLETED", "CANCELLED"].includes(b.status) &&
+                        !b.staff &&
+                        b.staffAssignmentStatus !== "OFFERED" &&
+                        staffList.length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => offerToStaff(b.id, "OFFER")}
+                          >
+                            Offer to My Staff
+                          </Button>
+                        )}
+                      {role === "PROVIDER" && b.staffAssignmentStatus === "OFFERED" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => offerToStaff(b.id, "CANCEL_OFFER")}
+                        >
+                          Cancel Offer
                         </Button>
                       )}
                       {role === "PROVIDER" && staffList.length > 0 && !["COMPLETED", "CANCELLED"].includes(b.status) && (
@@ -470,7 +581,8 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                               }}
                               className="gap-1"
                             >
-                              <Check className="h-3.5 w-3.5" /> Accept Job
+                              <Check className="h-3.5 w-3.5" />{" "}
+                              {b.staffAssignmentStatus === "OFFERED" ? "Accept Offer" : "Accept Job"}
                             </Button>
                             <Button
                               size="sm"
@@ -494,7 +606,8 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                               }}
                               className="gap-1 text-destructive"
                             >
-                              <X className="h-3.5 w-3.5" /> Reject Job
+                              <X className="h-3.5 w-3.5" />{" "}
+                              {b.staffAssignmentStatus === "OFFERED" ? "Decline Offer" : "Reject Job"}
                             </Button>
                           </>
                         )}
@@ -520,6 +633,13 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                             <Check className="h-3.5 w-3.5" /> Mark Completed
                           </Button>
                         )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setHistoryTarget(b)}
+                      >
+                        History
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -615,6 +735,31 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
               </div>
               <Button type="submit" className="w-full">Submit Refund Request</Button>
             </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(historyTarget)} onOpenChange={(o) => !o && setHistoryTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Booking History — {historyTarget?.bookingNumber}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 text-xs max-h-80 overflow-y-auto">
+              {!historyTarget?.statusHistory?.length ? (
+                <p className="text-muted-foreground">No status history recorded yet.</p>
+              ) : (
+                historyTarget.statusHistory.map((h, i) => (
+                  <div key={i} className="rounded-lg border p-2.5 space-y-1">
+                    <div className="flex items-center justify-between font-medium">
+                      <span>{h.note || h.status}</span>
+                      <Badge variant="outline" className="text-[10px]">
+                        {h.actorRole || "SYSTEM"}
+                      </Badge>
+                    </div>
+                    {h.at && <p className="text-muted-foreground">{formatDate(h.at, true)}</p>}
+                  </div>
+                ))
+              )}
+            </div>
           </DialogContent>
         </Dialog>
       </CardContent>

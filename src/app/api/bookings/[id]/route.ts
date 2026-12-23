@@ -44,30 +44,44 @@ export async function PATCH(
       user.role === "STAFF"
         ? await prisma.staffMember.findFirst({
             where: { userId: user.id, providerId: booking.providerId, isActive: true },
-            select: { id: true, name: true },
+            select: { id: true, providerId: true, name: true },
           })
         : null;
     const isAssignedStaff = Boolean(myStaff && booking.staffId && booking.staffId === myStaff.id);
+    const isEligibleOfferStaff = Boolean(
+      myStaff &&
+        booking.staffId === null &&
+        booking.staffAssignmentStatus === "OFFERED" &&
+        parsed.data.staffAction
+    );
 
-    if (!isCustomer && !isProvider && !isAdmin && !isAssignedStaff) {
+    if (!isCustomer && !isProvider && !isAdmin && !isAssignedStaff && !isEligibleOfferStaff) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const rawNextStatus = parsed.data.status;
     const staffAction = parsed.data.staffAction;
+    const staffOfferAction = parsed.data.staffOfferAction;
     const isReschedule = Boolean(parsed.data.startDate && parsed.data.timeSlot);
     const isStaffAssign = parsed.data.staffId !== undefined;
 
-    if (staffAction && !isAssignedStaff) {
+    if (staffOfferAction && !isProvider && !isAdmin) {
       return NextResponse.json(
-        { error: "Only the assigned staff member can accept or reject this job." },
+        { error: "Only the owning provider or admin can offer bookings to staff." },
         { status: 403 }
       );
     }
 
-    if (staffAction && ["COMPLETED", "CANCELLED", "EXPIRED"].includes(booking.status)) {
+    if (staffAction && !isAssignedStaff && !isEligibleOfferStaff) {
       return NextResponse.json(
-        { error: "Cannot accept or reject a completed or cancelled booking." },
+        { error: "Only eligible assigned or offered staff can accept or reject this job." },
+        { status: 403 }
+      );
+    }
+
+    if ((staffAction || staffOfferAction) && ["COMPLETED", "CANCELLED", "EXPIRED"].includes(booking.status)) {
+      return NextResponse.json(
+        { error: "Cannot change staff assignments on a completed or cancelled booking." },
         { status: 409 }
       );
     }
@@ -79,7 +93,7 @@ export async function PATCH(
       : booking.status;
 
     if (
-      isAssignedStaff &&
+      (isAssignedStaff || isEligibleOfferStaff) &&
       !isProvider &&
       !isAdmin &&
       rawNextStatus &&
@@ -92,7 +106,7 @@ export async function PATCH(
     }
 
     if (isCustomer && !isProvider && !isAdmin) {
-      if (isStaffAssign || staffAction) {
+      if (isStaffAssign || staffAction || staffOfferAction) {
         return NextResponse.json({ error: "Customers cannot assign or respond as staff." }, { status: 403 });
       }
       if (rawNextStatus && rawNextStatus !== "CANCELLED") {
@@ -128,7 +142,6 @@ export async function PATCH(
       );
     }
 
-    // Validate PIN code if address/PIN code updated
     if (parsed.data.servicePinCode !== undefined && parsed.data.servicePinCode !== "") {
       const pinCheck = isServiceAvailableInPinCode(
         parsed.data.servicePinCode,
@@ -145,7 +158,6 @@ export async function PATCH(
       }
     }
 
-    // Validate staff assignment ownership & active state
     let validatedStaff: { id: string; userId: string | null; name: string } | null = null;
     if (isStaffAssign) {
       if (!isProvider && !isAdmin) {
@@ -186,31 +198,43 @@ export async function PATCH(
     const existingHistory = Array.isArray(booking.statusHistory)
       ? (booking.statusHistory as Record<string, unknown>[])
       : [];
-    const historyNote = staffAction
-      ? staffAction === "ACCEPT"
-        ? `Staff ${myStaff?.name || ""} accepted assignment`
-        : `Staff ${myStaff?.name || ""} rejected assignment${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}`
-      : isStaffAssign
-        ? validatedStaff
-          ? `Assigned staff ${validatedStaff.name}`
-          : "Staff unassigned"
-        : isReschedule
-          ? `Rescheduled to ${nextStartDate.toISOString().slice(0, 10)} ${nextTimeSlot}`
-          : `Status changed to ${nextStatus}`;
+    const historyNote = staffOfferAction
+      ? staffOfferAction === "OFFER"
+        ? "Offered booking to eligible provider staff"
+        : "Job offer cancelled by provider"
+      : staffAction
+        ? staffAction === "ACCEPT"
+          ? `Staff ${myStaff?.name || ""} accepted ${booking.staffAssignmentStatus === "OFFERED" ? "offered job" : "assignment"}`
+          : `Staff ${myStaff?.name || ""} declined ${booking.staffAssignmentStatus === "OFFERED" ? "offer" : "assignment"}${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}`
+        : isStaffAssign
+          ? validatedStaff
+            ? `Assigned staff ${validatedStaff.name}`
+            : "Staff unassigned"
+          : isReschedule
+            ? `Rescheduled to ${nextStartDate.toISOString().slice(0, 10)} ${nextTimeSlot}`
+            : `Status changed to ${nextStatus}`;
+
+    const nextAssignmentStatus = staffOfferAction
+      ? staffOfferAction === "OFFER"
+        ? "OFFERED"
+        : "NONE"
+      : staffAction
+        ? staffAction === "ACCEPT"
+          ? "ACCEPTED"
+          : booking.staffAssignmentStatus === "OFFERED"
+            ? "OFFERED"
+            : "REJECTED"
+        : isStaffAssign
+          ? validatedStaff
+            ? "PENDING"
+            : "NONE"
+          : booking.staffAssignmentStatus;
 
     const nextHistory = [
       ...existingHistory,
       {
         status: nextStatus,
-        staffAssignmentStatus: staffAction
-          ? staffAction === "ACCEPT"
-            ? "ACCEPTED"
-            : "REJECTED"
-          : isStaffAssign
-            ? validatedStaff
-              ? "PENDING"
-              : "NONE"
-            : booking.staffAssignmentStatus,
+        staffAssignmentStatus: nextAssignmentStatus,
         actorId: user.id,
         actorRole: user.role,
         note: historyNote,
@@ -241,7 +265,41 @@ export async function PATCH(
         }
       }
 
-      if (staffAction) {
+      if (staffAction && isEligibleOfferStaff) {
+        const offerLock = `offer:${id}`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${offerLock}))`;
+        if (staffAction === "ACCEPT") {
+          const guard = await tx.booking.updateMany({
+            where: {
+              id,
+              providerId: myStaff!.providerId,
+              staffId: null,
+              staffAssignmentStatus: "OFFERED",
+            },
+            data: {
+              staffId: myStaff!.id,
+              staffAssignmentStatus: "ACCEPTED",
+              staffRejectionReason: null,
+              statusHistory: nextHistory,
+            },
+          });
+          if (guard.count === 0) {
+            throw new Error("ASSIGNMENT_CONFLICT");
+          }
+          return tx.booking.findUniqueOrThrow({ where: { id } });
+        } else {
+          // Staff declines an open offer: keep offer open for other team members, log history
+          return tx.booking.update({
+            where: { id },
+            data: {
+              staffRejectionReason: parsed.data.staffRejectionReason?.trim() || "Declined by staff",
+              statusHistory: nextHistory,
+            },
+          });
+        }
+      }
+
+      if (staffAction && isAssignedStaff) {
         const guard = await tx.booking.updateMany({
           where: {
             id,
@@ -278,19 +336,24 @@ export async function PATCH(
           ...(parsed.data.servicePinCode !== undefined
             ? { servicePinCode: parsed.data.servicePinCode.trim() || null }
             : {}),
-          ...(isStaffAssign
+          ...(staffOfferAction
             ? {
-                staffId: validatedStaff ? validatedStaff.id : null,
-                staffAssignmentStatus: validatedStaff ? "PENDING" : "NONE",
+                staffId: null,
+                staffAssignmentStatus: staffOfferAction === "OFFER" ? "OFFERED" : "NONE",
                 staffRejectionReason: null,
               }
-            : {}),
+            : isStaffAssign
+              ? {
+                  staffId: validatedStaff ? validatedStaff.id : null,
+                  staffAssignmentStatus: validatedStaff ? "PENDING" : "NONE",
+                  staffRejectionReason: null,
+                }
+              : {}),
           statusHistory: nextHistory,
         },
       });
     });
 
-    // Ensure commission record exists when booking is PAID or COMPLETED
     if (nextStatus === "PAID" || nextStatus === "COMPLETED") {
       const gross = Number(booking.totalPrice);
       const fee = Number(booking.platformFee);
@@ -313,7 +376,23 @@ export async function PATCH(
     }
 
     // Notifications
-    if (staffAction) {
+    if (staffOfferAction === "OFFER") {
+      const activeTeam = await prisma.staffMember.findMany({
+        where: { providerId: booking.providerId, isActive: true, userId: { not: null } },
+        select: { userId: true },
+      });
+      if (activeTeam.length > 0) {
+        await prisma.notification.createMany({
+          data: activeTeam.map((m) => ({
+            userId: m.userId!,
+            title: `Available Job Offer: ${booking.bookingNumber}`,
+            body: `${booking.service.title} on ${nextStartDate.toDateString()} at ${nextTimeSlot || "TBD"} is open to claim.`,
+            type: "BOOKING",
+            link: "/dashboard?tab=bookings",
+          })),
+        });
+      }
+    } else if (staffAction) {
       await prisma.notification.create({
         data: {
           userId: booking.providerId,
@@ -324,7 +403,7 @@ export async function PATCH(
           body:
             staffAction === "ACCEPT"
               ? `${myStaff?.name || "Staff"} accepted ${booking.service.title}.`
-              : `${myStaff?.name || "Staff"} declined ${booking.service.title}${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}. Please reassign.`,
+              : `${myStaff?.name || "Staff"} declined ${booking.service.title}${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}.`,
           type: "BOOKING",
           link: "/dashboard?tab=bookings",
         },
@@ -395,7 +474,7 @@ export async function PATCH(
     }
     if (err instanceof Error && err.message === "ASSIGNMENT_CONFLICT") {
       return NextResponse.json(
-        { error: "This job assignment was already updated or reassigned." },
+        { error: "This job offer or assignment is no longer available." },
         { status: 409 }
       );
     }

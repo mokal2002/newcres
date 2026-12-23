@@ -84,6 +84,7 @@ export const bookingStatusSchema = z.object({
   cancellationReason: z.string().max(500).optional(),
   staffId: z.string().nullable().optional(),
   staffAction: z.enum(["ACCEPT", "REJECT"]).optional(),
+  staffOfferAction: z.enum(["OFFER", "CANCEL_OFFER"]).optional(),
   staffRejectionReason: z.string().max(500).optional(),
   serviceAddress: z.string().max(300).optional(),
   servicePinCode: z
