@@ -46,10 +46,66 @@ export async function POST(request: Request) {
 
     const { serviceId, bookingId, rating, title, comment } = parsed.data;
 
+    const service = await prisma.service.findUnique({
+      where: { id: serviceId },
+      select: { id: true, providerId: true },
+    });
+    if (!service) {
+      return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    }
+    if (service.providerId === user.id) {
+      return NextResponse.json(
+        { error: "Providers cannot review their own service." },
+        { status: 403 }
+      );
+    }
+
+    let verifiedBookingId: string;
+    if (bookingId) {
+      const booking = await prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: { id: true, customerId: true, serviceId: true, status: true, review: { select: { id: true } } },
+      });
+      if (!booking || booking.customerId !== user.id || booking.serviceId !== serviceId) {
+        return NextResponse.json({ error: "Booking not found for this service." }, { status: 404 });
+      }
+      if (booking.status !== "COMPLETED") {
+        return NextResponse.json(
+          { error: "Reviews can only be submitted after booking completion." },
+          { status: 403 }
+        );
+      }
+      if (booking.review) {
+        return NextResponse.json(
+          { error: "A review has already been submitted for this booking." },
+          { status: 409 }
+        );
+      }
+      verifiedBookingId = booking.id;
+    } else {
+      const completedBooking = await prisma.booking.findFirst({
+        where: {
+          customerId: user.id,
+          serviceId,
+          status: "COMPLETED",
+          review: null,
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (!completedBooking) {
+        return NextResponse.json(
+          { error: "You can only review services after completing a booking." },
+          { status: 403 }
+        );
+      }
+      verifiedBookingId = completedBooking.id;
+    }
+
     const review = await prisma.review.create({
       data: {
         serviceId,
-        bookingId: bookingId || null,
+        bookingId: verifiedBookingId,
         authorId: user.id,
         rating,
         title: title?.trim() || null,

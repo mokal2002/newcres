@@ -1,0 +1,116 @@
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Parses common 12-hour ("10:30 AM", "02:00 PM") and 24-hour ("14:00", "09:30")
+ * time slot strings into minutes since midnight (0..1439).
+ */
+export function parseTimeSlotMinutes(slot: string | null | undefined): number | null {
+  if (!slot) return null;
+  const trimmed = slot.trim().toUpperCase();
+  const match12 = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+  if (match12) {
+    let hours = Number(match12[1]);
+    const minutes = Number(match12[2]);
+    const meridiem = match12[3];
+    if (hours < 1 || hours > 12 || minutes < 0 || minutes > 59) return null;
+    if (meridiem === "AM" && hours === 12) hours = 0;
+    else if (meridiem === "PM" && hours !== 12) hours += 12;
+    return hours * 60 + minutes;
+  }
+
+  const match24 = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (match24) {
+    const hours = Number(match24[1]);
+    const minutes = Number(match24[2]);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+    return hours * 60 + minutes;
+  }
+
+  return null;
+}
+
+export function computeBookingWindow(
+  startDateInput: string | Date,
+  timeSlot: string | null | undefined,
+  durationMinutes = 60
+): { startAt: Date; endAt: Date; dayStart: Date; dayEnd: Date; dateKey: string } {
+  const base = startDateInput instanceof Date ? new Date(startDateInput) : new Date(startDateInput);
+  const year = base.getFullYear();
+  const month = base.getMonth();
+  const day = base.getDate();
+
+  const dayStart = new Date(year, month, day, 0, 0, 0, 0);
+  const dayEnd = new Date(year, month, day, 23, 59, 59, 999);
+
+  const slotMinutes = parseTimeSlotMinutes(timeSlot);
+  const startMinutes = slotMinutes !== null ? slotMinutes : base.getHours() * 60 + base.getMinutes();
+
+  const startAt = new Date(year, month, day, Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
+  const safeDuration = Math.max(15, durationMinutes || 60);
+  const endAt = new Date(startAt.getTime() + safeDuration * 60_000);
+
+  const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return { startAt, endAt, dayStart, dayEnd, dateKey };
+}
+
+export function getExistingBookingWindow(
+  booking: { startDate: Date; endDate: Date | null; timeSlot: string | null },
+  fallbackDurationMinutes = 60
+): { startAt: Date; endAt: Date } {
+  const parsed = computeBookingWindow(booking.startDate, booking.timeSlot, fallbackDurationMinutes);
+  if (booking.endDate && booking.endDate.getTime() > parsed.startAt.getTime()) {
+    // If endDate matches the same day window, trust stored duration
+    const durationMs = booking.endDate.getTime() - booking.startDate.getTime();
+    if (durationMs >= 15 * 60_000 && durationMs <= 24 * 60 * 60_000) {
+      return { startAt: parsed.startAt, endAt: new Date(parsed.startAt.getTime() + durationMs) };
+    }
+  }
+  return { startAt: parsed.startAt, endAt: parsed.endAt };
+}
+
+export function intervalsOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
+  return aStart.getTime() < bEnd.getTime() && aEnd.getTime() > bStart.getTime();
+}
+
+export function calculateBookingPricing(params: {
+  unitPrice: number;
+  priceType: string;
+  durationMinutes: number;
+  bookedHours?: number;
+  commissionRate: number;
+}): {
+  totalPrice: number;
+  platformFee: number;
+  providerEarnings: number;
+  effectiveDurationMinutes: number;
+  billableHours: number | null;
+} {
+  const safeUnit = Math.max(0, params.unitPrice);
+  const safeDuration = Math.max(15, params.durationMinutes || 60);
+
+  let totalPrice = roundMoney(safeUnit);
+  let effectiveDurationMinutes = safeDuration;
+  let billableHours: number | null = null;
+
+  if (params.priceType === "HOURLY") {
+    billableHours =
+      params.bookedHours && params.bookedHours > 0
+        ? roundMoney(params.bookedHours)
+        : Math.max(1, roundMoney(safeDuration / 60));
+    totalPrice = roundMoney(safeUnit * billableHours);
+    effectiveDurationMinutes = Math.max(15, Math.round(billableHours * 60));
+  }
+
+  const platformFee = roundMoney((totalPrice * params.commissionRate) / 100);
+  const providerEarnings = roundMoney(totalPrice - platformFee);
+
+  return {
+    totalPrice,
+    platformFee,
+    providerEarnings,
+    effectiveDurationMinutes,
+    billableHours,
+  };
+}

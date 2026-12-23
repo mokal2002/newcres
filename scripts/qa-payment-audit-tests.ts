@@ -368,7 +368,7 @@ async function main() {
   // 8. Complete 7-step E2E lifecycle: Book -> Pay -> Provider sees -> Commission -> Refund -> Admin sees history
   const prov = await login("qa-provider-a@crescent.local");
   const adm = await login("qa-admin@crescent.local");
-  const e2eSlotDate = new Date(Date.now() + 25 * 86_400_000).toISOString().slice(0, 10);
+  const e2eSlotDate = new Date(Date.now() + (60 + Math.floor(Math.random() * 20)) * 86_400_000).toISOString().slice(0, 10);
   const e2eBook = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
@@ -392,9 +392,12 @@ async function main() {
   const seenByProv = provList.find((b: { id: string; paymentStatus: string }) => b.id === e2eBookingId);
   assert.ok(seenByProv && seenByProv.paymentStatus === "PAID");
 
+  const expectedGross = Number(svc.price);
+  const expectedFee = Number(((expectedGross * 10) / 100).toFixed(2));
+  const expectedNet = Number((expectedGross - expectedFee).toFixed(2));
   const e2eComm = await prisma.commission.findUnique({ where: { bookingId: e2eBookingId } });
-  assert.equal(Number(e2eComm?.feeAmount), 12);
-  assert.equal(Number(e2eComm?.netAmount), 108);
+  assert.equal(Number(e2eComm?.feeAmount), expectedFee);
+  assert.equal(Number(e2eComm?.netAmount), expectedNet);
 
   const refCreate = await fetch(`${BASE}/api/admin/refunds`, {
     method: "POST",
@@ -402,7 +405,7 @@ async function main() {
     body: JSON.stringify({
       bookingId: e2eBookingId,
       userId: custId,
-      amount: 120,
+      amount: expectedGross,
       reason: "E2E 7-step lifecycle refund",
     }),
   });

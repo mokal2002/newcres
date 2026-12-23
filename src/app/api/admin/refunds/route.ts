@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
 import { PaymentService } from "@/lib/payments/payment-service";
+import { roundMoney } from "@/lib/scheduling";
 
 const createRefundSchema = z.object({
   bookingId: z.string().min(1),
@@ -42,8 +43,31 @@ export async function POST(request: Request) {
       );
     }
 
+    const booking = await prisma.booking.findUnique({
+      where: { id: parsed.data.bookingId },
+      select: { id: true, customerId: true, paymentStatus: true, totalPrice: true },
+    });
+    if (!booking) {
+      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    }
+    if (booking.paymentStatus !== "PAID") {
+      return NextResponse.json(
+        { error: "Only paid bookings can be refunded." },
+        { status: 400 }
+      );
+    }
+    if (parsed.data.amount > Number(booking.totalPrice)) {
+      return NextResponse.json(
+        { error: "Refund amount cannot exceed booking total." },
+        { status: 400 }
+      );
+    }
+
     const refund = await prisma.refundRequest.create({
-      data: parsed.data,
+      data: {
+        ...parsed.data,
+        amount: roundMoney(parsed.data.amount),
+      },
     });
 
     await logAdminAction({
@@ -95,7 +119,7 @@ export async function PATCH(request: Request) {
       if (status === "PROCESSED" && creditToWallet) {
         const user = await tx.user.findUnique({ where: { id: existing.userId } });
         if (user) {
-          const newBal = Number(user.walletBalance) + Number(existing.amount);
+          const newBal = roundMoney(Number(user.walletBalance) + Number(existing.amount));
           await tx.user.update({
             where: { id: user.id },
             data: { walletBalance: newBal },
@@ -122,6 +146,10 @@ export async function PATCH(request: Request) {
         await tx.payment.updateMany({
           where: { bookingId: existing.bookingId, status: "PAID" },
           data: { status: "REFUNDED", refundStatus: "REFUNDED", refundedAmount: existing.amount },
+        });
+        await tx.commission.updateMany({
+          where: { bookingId: existing.bookingId, status: "UNPAID", payoutId: null },
+          data: { status: "REFUNDED" },
         });
       }
 

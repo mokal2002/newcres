@@ -6,6 +6,12 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { isServiceAvailableInPinCode } from "@/lib/pincode";
+import {
+  calculateBookingPricing,
+  computeBookingWindow,
+  getExistingBookingWindow,
+  intervalsOverlap,
+} from "@/lib/scheduling";
 
 export async function GET(request: Request) {
   try {
@@ -19,10 +25,11 @@ export async function GET(request: Request) {
       where.status = status;
     }
 
+    let staffRecord: { id: string; providerId: string; isActive: boolean } | null = null;
     if ((user.role === "ADMIN" || user.role === "SUPER_ADMIN") && scope === "all") {
       // Admin sees all platform bookings
     } else if (user.role === "STAFF") {
-      const staffRecord = await prisma.staffMember.findFirst({
+      staffRecord = await prisma.staffMember.findFirst({
         where: { userId: user.id },
         select: { id: true, providerId: true, isActive: true },
       });
@@ -81,7 +88,37 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json({ bookings });
+    const sanitizedBookings =
+      user.role === "STAFF" && staffRecord
+        ? bookings.map((b) => {
+            const isAssignedToMe = b.staffId === staffRecord!.id;
+            if (!isAssignedToMe) {
+              return {
+                ...b,
+                serviceAddress: null,
+                customer: {
+                  id: b.customer.id,
+                  name: "Customer",
+                  email: "",
+                  phone: null,
+                  avatarUrl: null,
+                },
+              };
+            }
+            return {
+              ...b,
+              customer: {
+                id: b.customer.id,
+                name: b.customer.name,
+                email: "",
+                phone: b.customer.phone,
+                avatarUrl: b.customer.avatarUrl,
+              },
+            };
+          })
+        : bookings;
+
+    return NextResponse.json({ bookings: sanitizedBookings });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -108,7 +145,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { serviceId, startDate, timeSlot, staffId, serviceAddress, servicePinCode, notes } = parsed.data;
+    const { serviceId, startDate, timeSlot, bookedHours, staffId, serviceAddress, servicePinCode, notes } = parsed.data;
     const service = await prisma.service.findUnique({
       where: { id: serviceId },
       include: {
@@ -162,14 +199,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid booking date" }, { status: 400 });
     }
 
-    // Check slot collision for the same service, date & timeSlot
-    const dayStart = new Date(parsedDate);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(parsedDate);
-    dayEnd.setHours(23, 59, 59, 999);
-
-    const conflictKey = `${serviceId}:${dayStart.toISOString().slice(0, 10)}:${timeSlot}`;
-
     // Fetch platform commission rate
     const commissionSetting = await prisma.platformSetting.findUnique({
       where: { key: "commissionRate" },
@@ -178,30 +207,97 @@ export async function POST(request: Request) {
       (commissionSetting?.value as { rate?: number } | null)?.rate ?? 10
     );
 
-    const totalPrice = Number(service.price);
-    const platformFee = Number(((totalPrice * commissionRate) / 100).toFixed(2));
-    const providerEarnings = Number((totalPrice - platformFee).toFixed(2));
+    const pricing = calculateBookingPricing({
+      unitPrice: Number(service.price),
+      priceType: service.priceType,
+      durationMinutes: service.durationMinutes,
+      bookedHours,
+      commissionRate,
+    });
 
-    const initialStatus = service.instantBooking ? "PAY_TO_CONFIRM" : "PENDING";
+    const { startAt, endAt, dayStart, dayEnd, dateKey } = computeBookingWindow(
+      parsedDate,
+      timeSlot,
+      pricing.effectiveDurationMinutes
+    );
+
+    if (startAt.getTime() < Date.now() - 60_000) {
+      return NextResponse.json(
+        { error: "Cannot book a date or time in the past." },
+        { status: 400 }
+      );
+    }
+
+    const initialStatus =
+      service.priceType === "STARTING_FROM"
+        ? "PENDING"
+        : service.instantBooking
+          ? "PAY_TO_CONFIRM"
+          : "PENDING";
     const bookingNumber = `TS-${Date.now().toString().slice(-6)}-${Math.random()
       .toString(36)
       .substring(2, 5)
       .toUpperCase()}`;
 
     const booking = await prisma.$transaction(async (tx) => {
-      // Serialize concurrent booking attempts for the exact same service/date/slot
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${conflictKey}))`;
+      // Serialize concurrent booking attempts for this service/date and optional staff/date
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${serviceId}:${dateKey}`}))`;
+      if (staffId) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`staff:${staffId}:${dateKey}`}))`;
+      }
 
-      const conflict = await tx.booking.findFirst({
+      if (staffId) {
+        const staffDayBookings = await tx.booking.findMany({
+          where: {
+            staffId,
+            startDate: { gte: dayStart, lte: dayEnd },
+            status: { notIn: ["CANCELLED", "EXPIRED"] },
+          },
+          select: {
+            id: true,
+            startDate: true,
+            endDate: true,
+            timeSlot: true,
+            service: { select: { durationMinutes: true } },
+          },
+        });
+
+        const hasStaffConflict = staffDayBookings.some((b) => {
+          const w = getExistingBookingWindow(b, b.service.durationMinutes);
+          return intervalsOverlap(startAt, endAt, w.startAt, w.endAt);
+        });
+        if (hasStaffConflict) {
+          throw new Error("STAFF_CONFLICT");
+        }
+      }
+
+      const serviceDayBookings = await tx.booking.findMany({
         where: {
           serviceId,
-          timeSlot,
           startDate: { gte: dayStart, lte: dayEnd },
           status: { notIn: ["CANCELLED", "EXPIRED"] },
         },
+        select: {
+          id: true,
+          staffId: true,
+          startDate: true,
+          endDate: true,
+          timeSlot: true,
+          service: { select: { durationMinutes: true } },
+        },
       });
 
-      if (conflict) {
+      const hasServiceOverlap = serviceDayBookings.some((b) => {
+        // Two different explicitly selected staff members can work simultaneously
+        if (staffId && b.staffId && b.staffId !== staffId) {
+          return false;
+        }
+        if (b.timeSlot === timeSlot && !staffId) return true;
+        const w = getExistingBookingWindow(b, b.service.durationMinutes);
+        return intervalsOverlap(startAt, endAt, w.startAt, w.endAt);
+      });
+
+      if (hasServiceOverlap) {
         throw new Error("SLOT_CONFLICT");
       }
 
@@ -217,19 +313,22 @@ export async function POST(request: Request) {
         servicePinCode: servicePinCode?.trim() || null,
         status: initialStatus,
         paymentStatus: "UNPAID",
-        startDate: parsedDate,
-        endDate: new Date(parsedDate.getTime() + service.durationMinutes * 60 * 1000),
+        startDate: startAt,
+        endDate: endAt,
         timeSlot,
-        totalPrice,
-        platformFee,
-        providerEarnings,
+        totalPrice: pricing.totalPrice,
+        platformFee: pricing.platformFee,
+        providerEarnings: pricing.providerEarnings,
         notes: notes?.trim() || null,
         statusHistory: [
           {
             status: initialStatus,
             actorId: user.id,
             actorRole: user.role,
-            note: "Booking created",
+            note:
+              service.priceType === "STARTING_FROM"
+                ? "Estimate requested (Starting-From pricing subject to provider confirmation)"
+                : "Booking created",
             at: new Date().toISOString(),
           },
         ],
@@ -270,18 +369,6 @@ export async function POST(request: Request) {
       cta: { label: "View Booking", url: `${env.APP_URL}/dashboard?tab=bookings` },
     }).catch(() => {});
 
-    if (assignedStaffUserId) {
-      await prisma.notification.create({
-        data: {
-          userId: assignedStaffUserId,
-          title: "New Job Assigned",
-          body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
-          type: "BOOKING",
-          link: "/dashboard?tab=bookings",
-        },
-      });
-    }
-
     void sendEmail({
       to: service.provider.email,
       subject: `New Booking Request — ${bookingNumber}`,
@@ -294,6 +381,12 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof Error && err.message === "STAFF_CONFLICT") {
+      return NextResponse.json(
+        { error: "Selected staff member is already booked for an overlapping time." },
+        { status: 409 }
+      );
     }
     if (err instanceof Error && err.message === "SLOT_CONFLICT") {
       return NextResponse.json(

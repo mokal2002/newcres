@@ -1,10 +1,28 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole, AuthError } from "@/lib/auth";
+import { requireAdmin, logAdminAction } from "@/lib/admin";
+import { AuthError } from "@/lib/auth";
+
+export async function GET() {
+  try {
+    await requireAdmin();
+    const settings = await prisma.platformSetting.findMany({
+      orderBy: { key: "asc" },
+    });
+    return NextResponse.json({
+      settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
+    });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Failed to load settings" }, { status: 500 });
+  }
+}
 
 export async function PUT(request: Request) {
   try {
-    await requireRole(["ADMIN", "SUPER_ADMIN"]);
+    const admin = await requireAdmin();
     const body = (await request.json()) as Record<string, unknown>;
 
     const entries = Object.entries(body);
@@ -17,6 +35,14 @@ export async function PUT(request: Request) {
         })
       )
     );
+
+    await logAdminAction({
+      adminId: admin.id,
+      action: "UPDATE_PLATFORM_SETTINGS",
+      entityType: "PlatformSetting",
+      entityId: entries.map(([k]) => k).join(","),
+      newValues: body,
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

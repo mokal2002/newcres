@@ -5,6 +5,11 @@ import { bookingStatusSchema } from "@/lib/validations";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { isServiceAvailableInPinCode } from "@/lib/pincode";
+import {
+  computeBookingWindow,
+  getExistingBookingWindow,
+  intervalsOverlap,
+} from "@/lib/scheduling";
 import type { Prisma } from "@prisma/client";
 
 export async function PATCH(
@@ -27,7 +32,7 @@ export async function PATCH(
     const booking = await prisma.booking.findUnique({
       where: { id },
       include: {
-        service: { select: { title: true, servicePinCodes: true, inheritProviderPinCodes: true } },
+        service: { select: { title: true, durationMinutes: true, servicePinCodes: true, inheritProviderPinCodes: true } },
         provider: { select: { id: true, name: true, servicePinCodes: true } },
         customer: { select: { email: true, name: true } },
       },
@@ -185,13 +190,26 @@ export async function PATCH(
     }
 
     let nextStartDate = booking.startDate;
+    let nextEndDate = booking.endDate;
     let nextTimeSlot = booking.timeSlot;
     if (isReschedule) {
       const d = new Date(parsed.data.startDate!);
       if (Number.isNaN(d.getTime())) {
         return NextResponse.json({ error: "Invalid reschedule date" }, { status: 400 });
       }
-      nextStartDate = d;
+      const duration =
+        booking.endDate && booking.endDate.getTime() > booking.startDate.getTime()
+          ? Math.round((booking.endDate.getTime() - booking.startDate.getTime()) / 60_000)
+          : booking.service.durationMinutes || 60;
+      const win = computeBookingWindow(d, parsed.data.timeSlot!, duration);
+      if (win.startAt.getTime() < Date.now() - 60_000) {
+        return NextResponse.json(
+          { error: "Cannot reschedule to a date or time in the past." },
+          { status: 400 }
+        );
+      }
+      nextStartDate = win.startAt;
+      nextEndDate = win.endAt;
       nextTimeSlot = parsed.data.timeSlot!;
     }
 
@@ -243,25 +261,82 @@ export async function PATCH(
     ] as Prisma.InputJsonValue;
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (isReschedule && nextTimeSlot) {
-        const dayStart = new Date(nextStartDate);
-        dayStart.setHours(0, 0, 0, 0);
-        const dayEnd = new Date(nextStartDate);
-        dayEnd.setHours(23, 59, 59, 999);
-        const conflictKey = `${booking.serviceId}:${dayStart.toISOString().slice(0, 10)}:${nextTimeSlot}`;
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${conflictKey}))`;
+      const targetWin = getExistingBookingWindow(
+        { startDate: nextStartDate, endDate: nextEndDate, timeSlot: nextTimeSlot },
+        booking.service.durationMinutes || 60
+      );
+      const dayStart = new Date(targetWin.startAt);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(targetWin.startAt);
+      dayEnd.setHours(23, 59, 59, 999);
+      const dateKey = dayStart.toISOString().slice(0, 10);
 
-        const conflict = await tx.booking.findFirst({
+      if (isReschedule && nextTimeSlot) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${booking.serviceId}:${dateKey}`}))`;
+
+        const dayBookings = await tx.booking.findMany({
           where: {
             id: { not: booking.id },
             serviceId: booking.serviceId,
-            timeSlot: nextTimeSlot,
             startDate: { gte: dayStart, lte: dayEnd },
             status: { notIn: ["CANCELLED", "EXPIRED"] },
           },
+          select: {
+            id: true,
+            staffId: true,
+            startDate: true,
+            endDate: true,
+            timeSlot: true,
+            service: { select: { durationMinutes: true } },
+          },
         });
-        if (conflict) {
+        const effectiveStaffId = validatedStaff ? validatedStaff.id : booking.staffId;
+        const hasConflict = dayBookings.some((b) => {
+          if (effectiveStaffId && b.staffId && b.staffId !== effectiveStaffId) {
+            return false;
+          }
+          if (b.timeSlot === nextTimeSlot && !effectiveStaffId) return true;
+          const w = getExistingBookingWindow(b, b.service.durationMinutes);
+          return intervalsOverlap(targetWin.startAt, targetWin.endAt, w.startAt, w.endAt);
+        });
+        if (hasConflict) {
           throw new Error("SLOT_CONFLICT");
+        }
+      }
+
+      // Check staff double-booking when assigning, accepting, or rescheduling an assigned booking
+      const staffToCheck =
+        staffAction === "ACCEPT" && myStaff
+          ? myStaff.id
+          : isStaffAssign && validatedStaff
+            ? validatedStaff.id
+            : isReschedule && booking.staffId
+              ? booking.staffId
+              : null;
+
+      if (staffToCheck) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`staff:${staffToCheck}:${dateKey}`}))`;
+        const staffBookings = await tx.booking.findMany({
+          where: {
+            id: { not: booking.id },
+            staffId: staffToCheck,
+            startDate: { gte: dayStart, lte: dayEnd },
+            status: { notIn: ["CANCELLED", "EXPIRED"] },
+          },
+          select: {
+            id: true,
+            startDate: true,
+            endDate: true,
+            timeSlot: true,
+            service: { select: { durationMinutes: true } },
+          },
+        });
+        const staffBusy = staffBookings.some((b) => {
+          const w = getExistingBookingWindow(b, b.service.durationMinutes);
+          return intervalsOverlap(targetWin.startAt, targetWin.endAt, w.startAt, w.endAt);
+        });
+        if (staffBusy) {
+          throw new Error("STAFF_CONFLICT");
         }
       }
 
@@ -328,6 +403,7 @@ export async function PATCH(
         data: {
           status: nextStatus,
           startDate: nextStartDate,
+          endDate: nextEndDate,
           timeSlot: nextTimeSlot,
           cancellationReason: parsed.data.cancellationReason ?? booking.cancellationReason,
           ...(parsed.data.serviceAddress !== undefined
@@ -469,6 +545,12 @@ export async function PATCH(
     if (err instanceof Error && err.message === "SLOT_CONFLICT") {
       return NextResponse.json(
         { error: "Selected time slot is already booked. Please choose another." },
+        { status: 409 }
+      );
+    }
+    if (err instanceof Error && err.message === "STAFF_CONFLICT") {
+      return NextResponse.json(
+        { error: "This staff member already has an overlapping booking at that time." },
         { status: 409 }
       );
     }

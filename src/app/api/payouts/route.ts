@@ -4,6 +4,7 @@ import { requireAuth, requireRole, AuthError } from "@/lib/auth";
 import { payoutRequestSchema } from "@/lib/validations";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { roundMoney } from "@/lib/scheduling";
 
 export async function GET(request: Request) {
   try {
@@ -76,42 +77,67 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid payout request" }, { status: 400 });
     }
 
-    const unpaidCommissions = await prisma.commission.findMany({
-      where: {
-        providerId: user.id,
-        status: "UNPAID",
-        payoutId: null,
-      },
-    });
+    const payout = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${user.id}`}))`;
 
-    const amount = unpaidCommissions.reduce((sum, c) => sum + Number(c.netAmount), 0);
-    if (amount <= 0) {
-      return NextResponse.json(
-        { error: "No available balance to withdraw." },
-        { status: 400 }
+      const unpaidCommissions = await tx.commission.findMany({
+        where: {
+          providerId: user.id,
+          status: "UNPAID",
+          payoutId: null,
+        },
+      });
+
+      const amount = roundMoney(
+        unpaidCommissions.reduce((sum, c) => sum + Number(c.netAmount), 0)
       );
-    }
+      if (amount <= 0) {
+        throw new Error("NO_AVAILABLE_BALANCE");
+      }
 
-    const payout = await prisma.payout.create({
-      data: {
-        providerId: user.id,
-        amount,
-        currency: (process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
-        status: "PENDING",
-        method: parsed.data.method,
-        accountDetails: parsed.data.accountDetails ?? {},
-      },
-    });
+      const created = await tx.payout.create({
+        data: {
+          providerId: user.id,
+          amount,
+          currency: (process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
+          status: "PENDING",
+          method: parsed.data.method,
+          accountDetails: parsed.data.accountDetails ?? {},
+        },
+      });
 
-    await prisma.commission.updateMany({
-      where: { id: { in: unpaidCommissions.map((c) => c.id) } },
-      data: { payoutId: payout.id },
+      const claimed = await tx.commission.updateMany({
+        where: {
+          id: { in: unpaidCommissions.map((c) => c.id) },
+          status: "UNPAID",
+          payoutId: null,
+        },
+        data: { payoutId: created.id },
+      });
+
+      if (claimed.count !== unpaidCommissions.length) {
+        throw new Error("PAYOUT_CONFLICT");
+      }
+
+      return created;
     });
 
     return NextResponse.json({ payout }, { status: 201 });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof Error && err.message === "NO_AVAILABLE_BALANCE") {
+      return NextResponse.json(
+        { error: "No available balance to withdraw." },
+        { status: 400 }
+      );
+    }
+    if (err instanceof Error && err.message === "PAYOUT_CONFLICT") {
+      return NextResponse.json(
+        { error: "Concurrent payout request detected. Please retry." },
+        { status: 409 }
+      );
     }
     return NextResponse.json({ error: "Payout request failed" }, { status: 500 });
   }
@@ -126,21 +152,45 @@ export async function PATCH(request: Request) {
       reference?: string;
     };
 
-    const payout = await prisma.payout.update({
-      where: { id: payoutId },
-      data: {
-        status,
-        reference: reference || undefined,
-        processedAt: new Date(),
-      },
-      include: { provider: { select: { email: true, name: true } } },
+    if (!payoutId || !["PAID", "REJECTED"].includes(status)) {
+      return NextResponse.json({ error: "Invalid payout update" }, { status: 400 });
+    }
+
+    const payout = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.payout.updateMany({
+        where: {
+          id: payoutId,
+          status: { in: ["PENDING", "PROCESSING"] },
+        },
+        data: {
+          status,
+          reference: reference || undefined,
+          processedAt: new Date(),
+        },
+      });
+      if (claimed.count === 0) {
+        throw new Error("PAYOUT_ALREADY_FINALIZED");
+      }
+
+      if (status === "PAID") {
+        await tx.commission.updateMany({
+          where: { payoutId },
+          data: { status: "PAID" },
+        });
+      } else if (status === "REJECTED") {
+        await tx.commission.updateMany({
+          where: { payoutId },
+          data: { payoutId: null },
+        });
+      }
+
+      return tx.payout.findUniqueOrThrow({
+        where: { id: payoutId },
+        include: { provider: { select: { email: true, name: true } } },
+      });
     });
 
     if (status === "PAID") {
-      await prisma.commission.updateMany({
-        where: { payoutId },
-        data: { status: "PAID" },
-      });
       void sendEmail({
         to: payout.provider.email,
         subject: "Payout Processed — Crescent",
@@ -148,15 +198,16 @@ export async function PATCH(request: Request) {
         bodyHtml: `<p>Hi ${payout.provider.name}, your payout of <strong>₹${Number(payout.amount).toFixed(2)}</strong> has been marked as PAID.</p>`,
         cta: { label: "View Wallet", url: `${env.APP_URL}/dashboard?tab=wallet` },
       }).catch(() => {});
-    } else if (status === "REJECTED") {
-      await prisma.commission.updateMany({
-        where: { payoutId },
-        data: { payoutId: null },
-      });
     }
 
     return NextResponse.json({ payout });
   } catch (err) {
+    if (err instanceof Error && err.message === "PAYOUT_ALREADY_FINALIZED") {
+      return NextResponse.json(
+        { error: "This payout has already been processed or rejected." },
+        { status: 409 }
+      );
+    }
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

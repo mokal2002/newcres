@@ -232,15 +232,36 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       await tx.booking.updateMany({
         where: { staffId: id, status: { notIn: ["COMPLETED", "CANCELLED"] } },
         data: { staffId: null, staffAssignmentStatus: "NONE" },
       });
+
+      if (existing.userId) {
+        await tx.user.update({
+          where: { id: existing.userId },
+          data: { isActive: false, employerId: null },
+        });
+      }
+
+      const historicalBookings = await tx.booking.count({
+        where: { staffId: id, status: { in: ["COMPLETED", "CANCELLED"] } },
+      });
+
+      if (historicalBookings > 0) {
+        await tx.staffMember.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        return { archived: true };
+      }
+
       await tx.staffMember.delete({ where: { id } });
+      return { archived: false };
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

@@ -59,6 +59,7 @@ export const bookingCreateSchema = z.object({
   serviceId: z.string().min(1, "Service is required"),
   startDate: z.string().min(1, "Date is required"),
   timeSlot: z.string().min(1, "Time slot is required"),
+  bookedHours: z.coerce.number().min(1).max(24).optional(),
   staffId: z.string().optional(),
   serviceAddress: z.string().max(300).optional(),
   servicePinCode: z

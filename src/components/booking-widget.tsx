@@ -50,7 +50,10 @@ export function BookingWidget({
   const [serviceAddress, setServiceAddress] = useState("");
   const [servicePinCode, setServicePinCode] = useState("");
   const [notes, setNotes] = useState("");
+  const [bookedHours, setBookedHours] = useState(() => Math.max(1, Math.round(durationMinutes / 60)));
   const [loading, setLoading] = useState(false);
+
+  const displayTotal = priceType === "HOURLY" ? price * bookedHours : price;
 
   const trimmedPin = servicePinCode.trim();
   const pinOutOfArea =
@@ -75,6 +78,7 @@ export function BookingWidget({
           serviceId,
           startDate: date,
           timeSlot,
+          ...(priceType === "HOURLY" ? { bookedHours } : {}),
           staffId: staffId || undefined,
           serviceAddress: serviceAddress.trim() || undefined,
           servicePinCode: servicePinCode.trim() || undefined,
@@ -106,19 +110,31 @@ export function BookingWidget({
       <CardHeader className="pb-4 border-b">
         <div className="flex items-baseline justify-between">
           <div>
-            <span className="text-3xl font-bold">{formatCurrency(price)}</span>
+            {priceType === "STARTING_FROM" && (
+              <span className="text-xs font-medium text-muted-foreground block">Starting from</span>
+            )}
+            <span className="text-3xl font-bold">{formatCurrency(displayTotal)}</span>
             {priceType === "HOURLY" && (
-              <span className="text-sm text-muted-foreground"> / hour</span>
+              <span className="text-sm text-muted-foreground">
+                {" "}
+                ({formatCurrency(price)}/hr × {bookedHours}h)
+              </span>
             )}
           </div>
-          {instantBooking && (
+          {instantBooking && priceType !== "STARTING_FROM" && (
             <Badge className="bg-emerald-500 text-white gap-1">
               <Zap className="h-3 w-3" /> Instant Book
             </Badge>
           )}
         </div>
+        {priceType === "STARTING_FROM" && (
+          <p className="text-xs text-amber-600 dark:text-amber-400 pt-1">
+            Estimate only — final quote is confirmed by the provider before payment.
+          </p>
+        )}
         <CardTitle className="text-sm font-normal text-muted-foreground flex items-center gap-1.5 pt-1">
-          <Clock className="h-4 w-4" /> Estimated duration: {durationMinutes} mins
+          <Clock className="h-4 w-4" /> Estimated duration:{" "}
+          {priceType === "HOURLY" ? bookedHours * 60 : durationMinutes} mins
         </CardTitle>
       </CardHeader>
 
@@ -157,6 +173,24 @@ export function BookingWidget({
               ))}
             </div>
           </div>
+
+          {priceType === "HOURLY" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="booked-hours">Billable Hours</Label>
+              <select
+                id="booked-hours"
+                value={bookedHours}
+                onChange={(e) => setBookedHours(Number(e.target.value))}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+              >
+                {[1, 2, 3, 4, 5, 6, 8].map((h) => (
+                  <option key={h} value={h}>
+                    {h} {h === 1 ? "hour" : "hours"} ({formatCurrency(price * h)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {staffMembers.length > 0 && (
             <div className="space-y-1.5">

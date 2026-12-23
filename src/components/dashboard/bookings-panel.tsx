@@ -123,10 +123,11 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ staffId }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       toast.success("Staff assigned");
       loadBookings();
-    } else toast.error("Failed to assign staff");
+    } else toast.error(data.error || "Failed to assign staff");
   }
 
   async function submitReschedule(e: React.FormEvent) {
