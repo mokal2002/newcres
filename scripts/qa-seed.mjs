@@ -43,7 +43,7 @@ async function main() {
     providers.push(
       await prisma.user.upsert({
         where: { email: `qa-provider-${i}@qa.crescent.local` },
-        update: { isActive: true, role: "PROVIDER", isVerifiedProvider: i <= 3 },
+        update: { isActive: true, role: "PROVIDER", isVerifiedProvider: i <= 3, servicePinCodes: [] },
         create: {
           email: `qa-provider-${i}@qa.crescent.local`,
           passwordHash,

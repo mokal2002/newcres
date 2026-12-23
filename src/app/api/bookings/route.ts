@@ -5,6 +5,7 @@ import { bookingCreateSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { isServiceAvailableInPinCode } from "@/lib/pincode";
 
 export async function GET(request: Request) {
   try {
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
           },
         },
         staff: {
-          select: { id: true, name: true, role: true },
+          select: { id: true, name: true, role: true, phone: true, email: true },
         },
         review: {
           select: { id: true, rating: true },
@@ -95,10 +96,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const { serviceId, startDate, timeSlot, staffId, notes } = parsed.data;
+    const { serviceId, startDate, timeSlot, staffId, serviceAddress, servicePinCode, notes } = parsed.data;
     const service = await prisma.service.findUnique({
       where: { id: serviceId },
-      include: { provider: { select: { id: true, name: true, email: true } } },
+      include: {
+        provider: {
+          select: { id: true, name: true, email: true, servicePinCodes: true },
+        },
+      },
     });
 
     if (!service || service.status !== "PUBLISHED") {
@@ -110,6 +115,34 @@ export async function POST(request: Request) {
         { error: "You cannot book your own service." },
         { status: 400 }
       );
+    }
+
+    const pinCheck = isServiceAvailableInPinCode(servicePinCode, service, service.provider);
+    if (!pinCheck.available) {
+      return NextResponse.json(
+        {
+          error:
+            pinCheck.effectivePinCodes.length > 0
+              ? `Service is not available in PIN code "${servicePinCode || "missing"}". Supported PIN codes: ${pinCheck.effectivePinCodes.join(", ")}`
+              : "Invalid Indian PIN code.",
+        },
+        { status: 400 }
+      );
+    }
+
+    let assignedStaffUserId: string | null = null;
+    if (staffId) {
+      const staffMember = await prisma.staffMember.findUnique({
+        where: { id: staffId },
+        select: { id: true, providerId: true, isActive: true, userId: true },
+      });
+      if (!staffMember || staffMember.providerId !== service.providerId || !staffMember.isActive) {
+        return NextResponse.json(
+          { error: "Selected staff member is not active or does not belong to this provider." },
+          { status: 400 }
+        );
+      }
+      assignedStaffUserId = staffMember.userId;
     }
 
     const parsedDate = new Date(startDate);
@@ -167,6 +200,9 @@ export async function POST(request: Request) {
         customerId: user.id,
         providerId: service.providerId,
         staffId: staffId || null,
+        staffAssignmentStatus: staffId ? "PENDING" : "NONE",
+        serviceAddress: serviceAddress?.trim() || null,
+        servicePinCode: servicePinCode?.trim() || null,
         status: initialStatus,
         paymentStatus: "UNPAID",
         startDate: parsedDate,
@@ -176,6 +212,15 @@ export async function POST(request: Request) {
         platformFee,
         providerEarnings,
         notes: notes?.trim() || null,
+        statusHistory: [
+          {
+            status: initialStatus,
+            actorId: user.id,
+            actorRole: user.role,
+            note: "Booking created",
+            at: new Date().toISOString(),
+          },
+        ],
       },
       include: {
         service: { select: { id: true, title: true, slug: true } },
@@ -193,6 +238,18 @@ export async function POST(request: Request) {
       },
     });
 
+    if (assignedStaffUserId) {
+      await prisma.notification.create({
+        data: {
+          userId: assignedStaffUserId,
+          title: "New Job Assigned",
+          body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
+          type: "BOOKING",
+          link: "/dashboard?tab=bookings",
+        },
+      });
+    }
+
     void sendEmail({
       to: user.email,
       subject: `Booking Request Received — ${bookingNumber}`,
@@ -200,6 +257,18 @@ export async function POST(request: Request) {
       bodyHtml: `<p>Your booking for <strong>${service.title}</strong> on ${parsedDate.toDateString()} at ${timeSlot} has been created (${initialStatus}).</p>`,
       cta: { label: "View Booking", url: `${env.APP_URL}/dashboard?tab=bookings` },
     }).catch(() => {});
+
+    if (assignedStaffUserId) {
+      await prisma.notification.create({
+        data: {
+          userId: assignedStaffUserId,
+          title: "New Job Assigned",
+          body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
+          type: "BOOKING",
+          link: "/dashboard?tab=bookings",
+        },
+      });
+    }
 
     void sendEmail({
       to: service.provider.email,

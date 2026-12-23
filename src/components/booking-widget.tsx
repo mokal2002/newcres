@@ -28,6 +28,7 @@ export function BookingWidget({
   instantBooking,
   durationMinutes,
   staffMembers,
+  effectivePinCodes = [],
   isLoggedIn,
 }: {
   serviceId: string;
@@ -36,6 +37,7 @@ export function BookingWidget({
   instantBooking: boolean;
   durationMinutes: number;
   staffMembers: { id: string; name: string; role: string | null }[];
+  effectivePinCodes?: string[];
   isLoggedIn: boolean;
 }) {
   const router = useRouter();
@@ -45,8 +47,16 @@ export function BookingWidget({
   });
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
   const [staffId, setStaffId] = useState("");
+  const [serviceAddress, setServiceAddress] = useState("");
+  const [servicePinCode, setServicePinCode] = useState("");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const trimmedPin = servicePinCode.trim();
+  const pinOutOfArea =
+    effectivePinCodes.length > 0 &&
+    trimmedPin.length === 6 &&
+    !effectivePinCodes.includes(trimmedPin);
 
   async function handleBook(e: React.FormEvent) {
     e.preventDefault();
@@ -66,6 +76,8 @@ export function BookingWidget({
           startDate: date,
           timeSlot,
           staffId: staffId || undefined,
+          serviceAddress: serviceAddress.trim() || undefined,
+          servicePinCode: servicePinCode.trim() || undefined,
           notes,
         }),
       });
@@ -165,6 +177,45 @@ export function BookingWidget({
             </div>
           )}
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="booking-pin">
+                Service PIN Code {effectivePinCodes.length > 0 ? "*" : "(Optional)"}
+              </Label>
+              <Input
+                id="booking-pin"
+                placeholder="6-digit Indian PIN"
+                maxLength={6}
+                required={effectivePinCodes.length > 0}
+                value={servicePinCode}
+                onChange={(e) => setServicePinCode(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="booking-addr">Service Address</Label>
+              <Input
+                id="booking-addr"
+                placeholder="Flat / Street / Landmark"
+                value={serviceAddress}
+                onChange={(e) => setServiceAddress(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {effectivePinCodes.length > 0 && (
+            <div className="rounded-lg border border-border/70 bg-muted/40 p-2.5 text-xs space-y-1">
+              <p className="text-muted-foreground">
+                Supported PIN codes:{" "}
+                <span className="font-medium text-foreground">{effectivePinCodes.join(", ")}</span>
+              </p>
+              {pinOutOfArea && (
+                <p className="font-medium text-destructive">
+                  Unavailable in PIN {trimmedPin}. Please choose a supported PIN code.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <Label htmlFor="booking-notes">Notes for Provider</Label>
             <Textarea
@@ -176,7 +227,7 @@ export function BookingWidget({
             />
           </div>
 
-          <Button type="submit" disabled={loading} className="w-full h-11">
+          <Button type="submit" disabled={loading || pinOutOfArea} className="w-full h-11">
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...

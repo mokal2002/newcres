@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole, AuthError } from "@/lib/auth";
+import { requireRole, getSessionUser, AuthError } from "@/lib/auth";
 import { serviceCreateSchema } from "@/lib/validations";
 import { slugify } from "@/lib/format";
+import { isValidIndianPinCode } from "@/lib/pincode";
 import type { Prisma } from "@prisma/client";
 
 export async function GET(request: Request) {
@@ -11,6 +12,8 @@ export async function GET(request: Request) {
     const q = searchParams.get("q")?.trim() || "";
     const category = searchParams.get("category")?.trim() || "";
     const location = searchParams.get("location")?.trim() || "";
+    const pinCode = searchParams.get("pinCode")?.trim() || "";
+    const scope = searchParams.get("scope") || "";
     const minPrice = searchParams.get("minPrice");
     const maxPrice = searchParams.get("maxPrice");
     const minRating = searchParams.get("minRating");
@@ -20,29 +23,85 @@ export async function GET(request: Request) {
     const page = Math.max(1, Number(searchParams.get("page") || "1"));
     const limit = Math.min(50, Math.max(1, Number(searchParams.get("limit") || "12")));
 
-    const where: Prisma.ServiceWhereInput = {
-      status: "PUBLISHED",
-    };
+    if (pinCode && !isValidIndianPinCode(pinCode)) {
+      return NextResponse.json(
+        { error: "Invalid Indian PIN code. Enter a 6-digit PIN starting with 1-9." },
+        { status: 400 }
+      );
+    }
+
+    const andConditions: Prisma.ServiceWhereInput[] = [];
+    let where: Prisma.ServiceWhereInput = {};
+
+    if (scope === "mine") {
+      const sessionUser = await getSessionUser();
+      if (!sessionUser) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      if (sessionUser.role === "ADMIN" || sessionUser.role === "SUPER_ADMIN") {
+        // Admin sees all statuses
+      } else {
+        where.providerId = sessionUser.id;
+      }
+    } else {
+      where.status = "PUBLISHED";
+      if (providerId) {
+        where.providerId = providerId;
+      }
+    }
 
     if (q) {
-      where.OR = [
-        { title: { contains: q, mode: "insensitive" } },
-        { description: { contains: q, mode: "insensitive" } },
-        { city: { contains: q, mode: "insensitive" } },
-      ];
+      andConditions.push({
+        OR: [
+          { title: { contains: q, mode: "insensitive" } },
+          { description: { contains: q, mode: "insensitive" } },
+          { city: { contains: q, mode: "insensitive" } },
+        ],
+      });
     }
 
     if (category) {
-      where.category = { slug: category };
+      where.category = { OR: [{ slug: category }, { parent: { slug: category } }] };
     }
 
     if (location) {
-      where.OR = [
-        ...(where.OR || []),
-        { city: { contains: location, mode: "insensitive" } },
-        { address: { contains: location, mode: "insensitive" } },
-        { country: { contains: location, mode: "insensitive" } },
-      ];
+      andConditions.push({
+        OR: [
+          { city: { contains: location, mode: "insensitive" } },
+          { address: { contains: location, mode: "insensitive" } },
+          { country: { contains: location, mode: "insensitive" } },
+          ...(isValidIndianPinCode(location)
+            ? [
+                { servicePinCodes: { has: location } },
+                { inheritProviderPinCodes: true, provider: { servicePinCodes: { has: location } } },
+              ]
+            : []),
+        ],
+      });
+    }
+
+    if (pinCode) {
+      andConditions.push({
+        OR: [
+          { servicePinCodes: { has: pinCode } },
+          { inheritProviderPinCodes: true, provider: { servicePinCodes: { has: pinCode } } },
+          {
+            AND: [
+              { servicePinCodes: { isEmpty: true } },
+              {
+                OR: [
+                  { inheritProviderPinCodes: false },
+                  { provider: { servicePinCodes: { isEmpty: true } } },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     if (minPrice || maxPrice) {
@@ -57,10 +116,6 @@ export async function GET(request: Request) {
 
     if (featured === "true") {
       where.featured = true;
-    }
-
-    if (providerId) {
-      where.providerId = providerId;
     }
 
     let orderBy: Prisma.ServiceOrderByWithRelationInput = { createdAt: "desc" };
@@ -84,6 +139,7 @@ export async function GET(request: Request) {
               avatarUrl: true,
               isVerifiedProvider: true,
               city: true,
+              servicePinCodes: true,
             },
           },
         },
@@ -142,6 +198,8 @@ export async function POST(request: Request) {
         instantBooking: data.instantBooking,
         gallery: data.gallery,
         includes: data.includes,
+        servicePinCodes: data.servicePinCodes,
+        inheritProviderPinCodes: data.inheritProviderPinCodes,
         status: "PUBLISHED",
       },
       include: {

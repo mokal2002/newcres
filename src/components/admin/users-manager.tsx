@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Search, ShieldCheck } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -206,19 +207,24 @@ export function UsersManager({
                           </select>
                         )}
                         {u.role === "PROVIDER" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              updateUser(
-                                u.id,
-                                { isVerifiedProvider: !u.isVerifiedProvider },
-                                u.isVerifiedProvider ? "Provider unverified" : "Provider verified"
-                              )
-                            }
-                          >
-                            {u.isVerifiedProvider ? "Unverify" : "Verify"}
-                          </Button>
+                          <>
+                            <Button size="sm" variant="secondary" asChild>
+                              <Link href={`/admin/providers/${u.id}`}>Overview</Link>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                updateUser(
+                                  u.id,
+                                  { isVerifiedProvider: !u.isVerifiedProvider },
+                                  u.isVerifiedProvider ? "Provider unverified" : "Provider verified"
+                                )
+                              }
+                            >
+                              {u.isVerifiedProvider ? "Unverify" : "Verify"}
+                            </Button>
+                          </>
                         )}
                         <Button
                           size="sm"

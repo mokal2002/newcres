@@ -40,7 +40,11 @@ interface BookingItem {
   service: { id: string; title: string; slug: string };
   customer: { id: string; name: string; email: string };
   provider: { id: string; name: string; businessName: string | null };
-  staff?: { id: string; name: string } | null;
+  staff?: { id: string; name: string; role?: string | null } | null;
+  staffAssignmentStatus?: string;
+  staffRejectionReason?: string | null;
+  serviceAddress?: string | null;
+  servicePinCode?: string | null;
   review?: { id: string; rating: number } | null;
 }
 
@@ -312,19 +316,40 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                         ? b.provider.businessName || b.provider.name
                         : b.customer.name}
                     </TableCell>
-                    <TableCell className="text-xs">
-                      {formatDate(b.startDate)} {b.timeSlot ? `• ${b.timeSlot}` : ""}
+                    <TableCell className="text-xs space-y-0.5">
+                      <div>
+                        {formatDate(b.startDate)} {b.timeSlot ? `• ${b.timeSlot}` : ""}
+                      </div>
+                      {(b.servicePinCode || b.serviceAddress) && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {b.servicePinCode ? `PIN ${b.servicePinCode}` : ""}
+                          {b.servicePinCode && b.serviceAddress ? " • " : ""}
+                          {b.serviceAddress || ""}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="font-semibold">
                       {formatCurrency(b.totalPrice)}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="secondary"
-                        className={statusColors[b.status] || "bg-muted"}
-                      >
-                        {b.status.replaceAll("_", " ")}
-                      </Badge>
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge
+                          variant="secondary"
+                          className={statusColors[b.status] || "bg-muted"}
+                        >
+                          {b.status.replaceAll("_", " ")}
+                        </Badge>
+                        {b.staff && (
+                          <span className="text-[10px] text-muted-foreground">
+                            Staff: {b.staff.name} ({b.staffAssignmentStatus || "PENDING"})
+                          </span>
+                        )}
+                        {!b.staff && b.staffAssignmentStatus === "REJECTED" && (
+                          <span className="text-[10px] text-destructive">
+                            Staff declined{b.staffRejectionReason ? `: ${b.staffRejectionReason}` : ""}
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right space-x-1.5 whitespace-nowrap">
                       {role === "CUSTOMER" &&
@@ -422,6 +447,57 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
                           </Button>
                         </>
                       )}
+
+                      {role === "STAFF" &&
+                        !["COMPLETED", "CANCELLED", "EXPIRED"].includes(b.status) &&
+                        b.staffAssignmentStatus !== "ACCEPTED" && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={async () => {
+                                const r = await fetch(`/api/bookings/${b.id}`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ staffAction: "ACCEPT" }),
+                                });
+                                const d = await r.json();
+                                if (!r.ok) {
+                                  toast.error(d.error || "Could not accept job");
+                                  return;
+                                }
+                                toast.success("Job assignment accepted");
+                                loadBookings();
+                              }}
+                              className="gap-1"
+                            >
+                              <Check className="h-3.5 w-3.5" /> Accept Job
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={async () => {
+                                const r = await fetch(`/api/bookings/${b.id}`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    staffAction: "REJECT",
+                                    staffRejectionReason: "Unavailable for this slot",
+                                  }),
+                                });
+                                const d = await r.json();
+                                if (!r.ok) {
+                                  toast.error(d.error || "Could not decline job");
+                                  return;
+                                }
+                                toast.success("Job assignment declined");
+                                loadBookings();
+                              }}
+                              className="gap-1 text-destructive"
+                            >
+                              <X className="h-3.5 w-3.5" /> Reject Job
+                            </Button>
+                          </>
+                        )}
 
                       {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
                         ["PAID", "CONFIRMED"].includes(b.status) && (

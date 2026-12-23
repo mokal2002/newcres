@@ -13,10 +13,12 @@ import {
   Settings,
   ExternalLink,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingsPanel } from "./bookings-panel";
 import { ServicesPanel } from "./services-panel";
+import { StaffPanel } from "./staff-panel";
 import { WalletPanel } from "./wallet-panel";
 import { MessagesPanel } from "./messages-panel";
 import { AdminPanel } from "./admin-panel";
@@ -37,6 +39,7 @@ interface DashboardUser {
   city: string | null;
   country: string | null;
   businessName: string | null;
+  servicePinCodes?: string[];
   role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" | "SUPER_ADMIN";
 }
 
@@ -87,6 +90,12 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
               <TabsTrigger value="services" className={triggerClass}>
                 <Briefcase className="h-4 w-4 shrink-0" />
                 <span>Services</span>
+              </TabsTrigger>
+            )}
+            {user.role === "PROVIDER" && (
+              <TabsTrigger value="staff" className={triggerClass}>
+                <Users className="h-4 w-4 shrink-0" />
+                <span>Staff Management</span>
               </TabsTrigger>
             )}
             {(user.role === "PROVIDER" || isAdmin) && (
@@ -160,6 +169,12 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
           {(user.role === "PROVIDER" || isAdmin) && (
             <TabsContent value="services" className="mt-0">
               <ServicesPanel userId={user.id} role={user.role} />
+            </TabsContent>
+          )}
+
+          {user.role === "PROVIDER" && (
+            <TabsContent value="staff" className="mt-0">
+              <StaffPanel />
             </TabsContent>
           )}
 

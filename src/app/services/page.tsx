@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { isValidIndianPinCode } from "@/lib/pincode";
 import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,8 @@ export default async function ServicesPage({
   const q = params.q?.trim() || "";
   const category = params.category?.trim() || "";
   const location = params.location?.trim() || "";
+  const pinCode = params.pinCode?.trim() || "";
+  const validPin = pinCode && isValidIndianPinCode(pinCode) ? pinCode : "";
   const minPrice = params.minPrice ? Number(params.minPrice) : undefined;
   const maxPrice = params.maxPrice ? Number(params.maxPrice) : undefined;
   const sort = params.sort || "newest";
@@ -31,11 +34,14 @@ export default async function ServicesPage({
   const limit = 12;
 
   const where: Prisma.ServiceWhereInput = { status: "PUBLISHED" };
+  const andConditions: Prisma.ServiceWhereInput[] = [];
   if (q) {
-    where.OR = [
-      { title: { contains: q, mode: "insensitive" } },
-      { description: { contains: q, mode: "insensitive" } },
-    ];
+    andConditions.push({
+      OR: [
+        { title: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+      ],
+    });
   }
   if (category) {
     where.category = {
@@ -43,15 +49,35 @@ export default async function ServicesPage({
     };
   }
   if (location) {
-    where.AND = [
-      {
-        OR: [
-          { city: { contains: location, mode: "insensitive" } },
-          { address: { contains: location, mode: "insensitive" } },
-          { country: { contains: location, mode: "insensitive" } },
-        ],
-      },
-    ];
+    andConditions.push({
+      OR: [
+        { city: { contains: location, mode: "insensitive" } },
+        { address: { contains: location, mode: "insensitive" } },
+        { country: { contains: location, mode: "insensitive" } },
+      ],
+    });
+  }
+  if (validPin) {
+    andConditions.push({
+      OR: [
+        { servicePinCodes: { has: validPin } },
+        { inheritProviderPinCodes: true, provider: { servicePinCodes: { has: validPin } } },
+        {
+          AND: [
+            { servicePinCodes: { isEmpty: true } },
+            {
+              OR: [
+                { inheritProviderPinCodes: false },
+                { provider: { servicePinCodes: { isEmpty: true } } },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  }
+  if (andConditions.length > 0) {
+    where.AND = andConditions;
   }
   if (minPrice !== undefined || maxPrice !== undefined) {
     where.price = {};
@@ -150,6 +176,19 @@ export default async function ServicesPage({
                         className="pl-8"
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="f-pin" className="text-xs text-muted-foreground">
+                      Indian PIN Code
+                    </Label>
+                    <Input
+                      id="f-pin"
+                      name="pinCode"
+                      defaultValue={pinCode}
+                      placeholder="e.g. 400001"
+                      maxLength={6}
+                    />
                   </div>
 
                   <div className="space-y-1.5">
@@ -257,6 +296,7 @@ export default async function ServicesPage({
                   if (q) sp.set("q", q);
                   if (category) sp.set("category", category);
                   if (location) sp.set("location", location);
+                  if (validPin) sp.set("pinCode", validPin);
                   if (minPrice !== undefined && !Number.isNaN(minPrice)) sp.set("minPrice", String(minPrice));
                   if (maxPrice !== undefined && !Number.isNaN(maxPrice)) sp.set("maxPrice", String(maxPrice));
                   if (sort) sp.set("sort", sort);

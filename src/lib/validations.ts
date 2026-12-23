@@ -31,6 +31,28 @@ export const serviceCreateSchema = z.object({
   instantBooking: z.boolean().default(false),
   gallery: z.array(z.string()).default([]),
   includes: z.array(z.string()).default([]),
+  servicePinCodes: z.array(z.string().regex(/^[1-9][0-9]{5}$/, "Invalid 6-digit Indian PIN code")).default([]),
+  inheritProviderPinCodes: z.boolean().default(true),
+});
+
+export const serviceUpdateSchema = z.object({
+  title: z.string().min(3, "Title must be at least 3 characters").max(160).optional(),
+  description: z.string().min(20, "Description must be at least 20 characters").optional(),
+  shortDescription: z.string().max(300).optional(),
+  price: z.coerce.number().positive("Price must be greater than 0").optional(),
+  priceType: z.enum(["FIXED", "HOURLY", "STARTING_FROM"]).optional(),
+  durationMinutes: z.coerce.number().int().min(15).max(1440).optional(),
+  categoryId: z.string().min(1, "Category is required").optional(),
+  address: z.string().max(250).optional(),
+  city: z.string().max(100).optional(),
+  country: z.string().max(100).optional(),
+  phone: z.string().max(30).optional(),
+  email: z.string().email().optional().or(z.literal("")),
+  instantBooking: z.boolean().optional(),
+  gallery: z.array(z.string()).optional(),
+  includes: z.array(z.string()).optional(),
+  servicePinCodes: z.array(z.string().regex(/^[1-9][0-9]{5}$/, "Invalid 6-digit Indian PIN code")).optional(),
+  inheritProviderPinCodes: z.boolean().optional(),
 });
 
 export const bookingCreateSchema = z.object({
@@ -38,6 +60,12 @@ export const bookingCreateSchema = z.object({
   startDate: z.string().min(1, "Date is required"),
   timeSlot: z.string().min(1, "Time slot is required"),
   staffId: z.string().optional(),
+  serviceAddress: z.string().max(300).optional(),
+  servicePinCode: z
+    .string()
+    .regex(/^[1-9][0-9]{5}$/, "Enter a valid 6-digit Indian PIN code")
+    .optional()
+    .or(z.literal("")),
   notes: z.string().max(1000).optional(),
 });
 
@@ -54,7 +82,15 @@ export const bookingStatusSchema = z.object({
     "EXPIRED",
   ]).optional(),
   cancellationReason: z.string().max(500).optional(),
-  staffId: z.string().optional(),
+  staffId: z.string().nullable().optional(),
+  staffAction: z.enum(["ACCEPT", "REJECT"]).optional(),
+  staffRejectionReason: z.string().max(500).optional(),
+  serviceAddress: z.string().max(300).optional(),
+  servicePinCode: z
+    .string()
+    .regex(/^[1-9][0-9]{5}$/, "Enter a valid 6-digit Indian PIN code")
+    .optional()
+    .or(z.literal("")),
   startDate: z.string().optional(),
   timeSlot: z.string().max(40).optional(),
 });

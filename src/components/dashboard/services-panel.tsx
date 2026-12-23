@@ -34,6 +34,8 @@ interface ServiceItem {
   instantBooking: boolean;
   includes?: string[];
   gallery?: string[];
+  servicePinCodes?: string[];
+  inheritProviderPinCodes?: boolean;
   category: { id: string; name: string };
 }
 
@@ -62,16 +64,14 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
   const [includesText, setIncludesText] = useState("");
   const [instantBooking, setInstantBooking] = useState(true);
   const [galleryUrl, setGalleryUrl] = useState("");
+  const [pinCodesText, setPinCodesText] = useState("");
+  const [inheritProviderPinCodes, setInheritProviderPinCodes] = useState(true);
 
   async function loadData() {
     setLoading(true);
     try {
       const [sRes, cRes] = await Promise.all([
-        fetch(
-          role === "ADMIN" || role === "SUPER_ADMIN"
-            ? "/api/services?limit=50"
-            : `/api/services?providerId=${userId}&limit=50`
-        ),
+        fetch("/api/services?scope=mine&limit=50"),
         fetch("/api/categories"),
       ]);
       const sData = await sRes.json();
@@ -101,6 +101,8 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     setIncludesText("");
     setInstantBooking(true);
     setGalleryUrl("");
+    setPinCodesText("");
+    setInheritProviderPinCodes(true);
     if (categories[0]) setCategoryId(categories[0].id);
     setOpen(true);
   }
@@ -118,6 +120,8 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     setIncludesText((s.includes || []).join(", "));
     setInstantBooking(s.instantBooking);
     setGalleryUrl(s.gallery?.[0] || "");
+    setPinCodesText((s.servicePinCodes || []).join(", "));
+    setInheritProviderPinCodes(s.inheritProviderPinCodes !== false);
     setOpen(true);
   }
 
@@ -161,6 +165,11 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
           .map((x) => x.trim())
           .filter(Boolean),
         gallery: galleryUrl ? [galleryUrl] : [],
+        servicePinCodes: pinCodesText
+          .split(/[\s,;]+/)
+          .map((x) => x.trim())
+          .filter(Boolean),
+        inheritProviderPinCodes,
       };
 
       const res = await fetch(editingId ? `/api/services/${editingId}` : "/api/services", {
@@ -224,12 +233,34 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold truncate">{s.title}</h3>
                     <Badge variant="secondary">{s.category.name}</Badge>
+                    <Badge variant={s.status === "PUBLISHED" ? "default" : "outline"} className="text-[10px]">
+                      {s.status}
+                    </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {formatCurrency(s.price)} • {s.city || "Remote / Local"}
+                    {s.servicePinCodes?.length ? ` • PINs: ${s.servicePinCodes.join(", ")}` : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const nextStatus = s.status === "PUBLISHED" ? "DRAFT" : "PUBLISHED";
+                      const r = await fetch(`/api/services/${s.id}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ status: nextStatus }),
+                      });
+                      if (r.ok) {
+                        toast.success(`Service ${nextStatus === "PUBLISHED" ? "published" : "unpublished"}`);
+                        loadData();
+                      }
+                    }}
+                  >
+                    {s.status === "PUBLISHED" ? "Unpublish" : "Publish"}
+                  </Button>
                   <Button variant="ghost" size="icon" asChild>
                     <Link href={`/services/${s.slug}`}>
                       <ExternalLink className="h-4 w-4" />
@@ -383,6 +414,26 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
+              </div>
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium">Inherit Provider PIN Codes</p>
+                    <p className="text-xs text-muted-foreground">
+                      Also serve PIN codes configured on your provider profile
+                    </p>
+                  </div>
+                  <Switch checked={inheritProviderPinCodes} onCheckedChange={setInheritProviderPinCodes} />
+                </div>
+                <div className="space-y-1.5 pt-2">
+                  <Label htmlFor="srv-pins">Service-Specific Indian PIN Codes (optional, comma-separated)</Label>
+                  <Input
+                    id="srv-pins"
+                    placeholder="e.g. 400001, 400002"
+                    value={pinCodesText}
+                    onChange={(e) => setPinCodesText(e.target.value)}
+                  />
+                </div>
               </div>
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div>

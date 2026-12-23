@@ -8,6 +8,7 @@ import { Footer } from "@/components/footer";
 import { BookingWidget } from "@/components/booking-widget";
 import { MessageProviderButton } from "@/components/message-provider-button";
 import { ServiceCard } from "@/components/service-card";
+import { getEffectiveServicePinCodes } from "@/lib/pincode";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -37,6 +38,7 @@ export default async function ServiceDetailPage({
             city: true,
             country: true,
             isVerifiedProvider: true,
+            servicePinCodes: true,
             staffMembers: {
               where: { isActive: true },
               select: { id: true, name: true, role: true },
@@ -274,6 +276,7 @@ export default async function ServiceDetailPage({
               instantBooking={service.instantBooking}
               durationMinutes={service.durationMinutes}
               staffMembers={service.provider.staffMembers}
+              effectivePinCodes={getEffectiveServicePinCodes(service, service.provider)}
               isLoggedIn={Boolean(user)}
             />
           </div>

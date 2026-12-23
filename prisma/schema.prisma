@@ -99,6 +99,7 @@ model User {
   payoutDetails       Json?
   walletBalance       Decimal   @default(0) @db.Decimal(10, 2)
   employerId          String?
+  servicePinCodes     String[]  @default([])
   wpUserId            Int?      @unique
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
@@ -188,6 +189,8 @@ model Service {
   videoUrl         String?
   gallery          String[]      @default([])
   includes         String[]      @default([])
+  servicePinCodes  String[]      @default([])
+  inheritProviderPinCodes Boolean @default(true)
   openingHours     Json?
   faqs             Json?
   seoTitle         String?
@@ -229,6 +232,9 @@ model StaffMember {
   providerId String
   provider   User      @relation("ProviderStaff", fields: [providerId], references: [id], onDelete: Cascade)
   bookings   Booking[]
+
+  @@index([providerId])
+  @@index([userId])
 }
 
 model Booking {
@@ -244,6 +250,11 @@ model Booking {
   providerEarnings      Decimal       @db.Decimal(10, 2) @default(0)
   notes                 String?       @db.Text
   cancellationReason    String?       @db.Text
+  serviceAddress        String?
+  servicePinCode        String?
+  staffAssignmentStatus String        @default("NONE")
+  staffRejectionReason  String?       @db.Text
+  statusHistory         Json?
   stripeSessionId       String?
   stripePaymentIntentId String?
   wpBookingId           Int?          @unique

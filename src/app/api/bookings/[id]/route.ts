@@ -4,6 +4,8 @@ import { requireAuth, AuthError } from "@/lib/auth";
 import { bookingStatusSchema } from "@/lib/validations";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { isServiceAvailableInPinCode } from "@/lib/pincode";
+import type { Prisma } from "@prisma/client";
 
 export async function PATCH(
   request: Request,
@@ -25,7 +27,8 @@ export async function PATCH(
     const booking = await prisma.booking.findUnique({
       where: { id },
       include: {
-        service: { select: { title: true } },
+        service: { select: { title: true, servicePinCodes: true, inheritProviderPinCodes: true } },
+        provider: { select: { id: true, name: true, servicePinCodes: true } },
         customer: { select: { email: true, name: true } },
       },
     });
@@ -37,23 +40,37 @@ export async function PATCH(
     const isCustomer = booking.customerId === user.id;
     const isProvider = booking.providerId === user.id;
     const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
-    const isAssignedStaff =
-      user.role === "STAFF" &&
-      booking.staffId !== null &&
-      Boolean(
-        await prisma.staffMember.findFirst({
-          where: { id: booking.staffId, userId: user.id },
-          select: { id: true },
-        })
-      );
+    const myStaff =
+      user.role === "STAFF"
+        ? await prisma.staffMember.findFirst({
+            where: { userId: user.id, providerId: booking.providerId, isActive: true },
+            select: { id: true, name: true },
+          })
+        : null;
+    const isAssignedStaff = Boolean(myStaff && booking.staffId && booking.staffId === myStaff.id);
 
     if (!isCustomer && !isProvider && !isAdmin && !isAssignedStaff) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const rawNextStatus = parsed.data.status;
+    const staffAction = parsed.data.staffAction;
     const isReschedule = Boolean(parsed.data.startDate && parsed.data.timeSlot);
-    const isStaffAssign = Boolean(parsed.data.staffId) && !rawNextStatus;
+    const isStaffAssign = parsed.data.staffId !== undefined;
+
+    if (staffAction && !isAssignedStaff) {
+      return NextResponse.json(
+        { error: "Only the assigned staff member can accept or reject this job." },
+        { status: 403 }
+      );
+    }
+
+    if (staffAction && ["COMPLETED", "CANCELLED", "EXPIRED"].includes(booking.status)) {
+      return NextResponse.json(
+        { error: "Cannot accept or reject a completed or cancelled booking." },
+        { status: 409 }
+      );
+    }
 
     const nextStatus = rawNextStatus
       ? rawNextStatus === "APPROVED" && booking.paymentStatus !== "PAID"
@@ -61,17 +78,22 @@ export async function PATCH(
         : rawNextStatus
       : booking.status;
 
-    if (isAssignedStaff && !isProvider && !isAdmin && !["IN_PROGRESS", "COMPLETED"].includes(nextStatus)) {
+    if (
+      isAssignedStaff &&
+      !isProvider &&
+      !isAdmin &&
+      rawNextStatus &&
+      !["IN_PROGRESS", "COMPLETED"].includes(nextStatus)
+    ) {
       return NextResponse.json(
         { error: "Staff can only update assigned bookings to IN_PROGRESS or COMPLETED." },
         { status: 403 }
       );
     }
 
-    // Role checks for transitions
     if (isCustomer && !isProvider && !isAdmin) {
-      if (isStaffAssign) {
-        return NextResponse.json({ error: "Customers cannot assign staff." }, { status: 403 });
+      if (isStaffAssign || staffAction) {
+        return NextResponse.json({ error: "Customers cannot assign or respond as staff." }, { status: 403 });
       }
       if (rawNextStatus && rawNextStatus !== "CANCELLED") {
         return NextResponse.json(
@@ -106,6 +128,50 @@ export async function PATCH(
       );
     }
 
+    // Validate PIN code if address/PIN code updated
+    if (parsed.data.servicePinCode !== undefined && parsed.data.servicePinCode !== "") {
+      const pinCheck = isServiceAvailableInPinCode(
+        parsed.data.servicePinCode,
+        booking.service,
+        booking.provider
+      );
+      if (!pinCheck.available) {
+        return NextResponse.json(
+          {
+            error: `Service is not available in PIN code "${parsed.data.servicePinCode}". Supported PIN codes: ${pinCheck.effectivePinCodes.join(", ")}`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Validate staff assignment ownership & active state
+    let validatedStaff: { id: string; userId: string | null; name: string } | null = null;
+    if (isStaffAssign) {
+      if (!isProvider && !isAdmin) {
+        return NextResponse.json({ error: "Only the owning provider or admin can assign staff." }, { status: 403 });
+      }
+      if (parsed.data.staffId) {
+        const s = await prisma.staffMember.findUnique({
+          where: { id: parsed.data.staffId },
+          select: { id: true, providerId: true, isActive: true, userId: true, name: true },
+        });
+        if (!s || s.providerId !== booking.providerId) {
+          return NextResponse.json(
+            { error: "Selected staff member does not belong to this booking's provider." },
+            { status: 403 }
+          );
+        }
+        if (!s.isActive) {
+          return NextResponse.json(
+            { error: "Inactive staff members cannot be assigned to bookings." },
+            { status: 400 }
+          );
+        }
+        validatedStaff = { id: s.id, userId: s.userId, name: s.name };
+      }
+    }
+
     let nextStartDate = booking.startDate;
     let nextTimeSlot = booking.timeSlot;
     if (isReschedule) {
@@ -116,6 +182,41 @@ export async function PATCH(
       nextStartDate = d;
       nextTimeSlot = parsed.data.timeSlot!;
     }
+
+    const existingHistory = Array.isArray(booking.statusHistory)
+      ? (booking.statusHistory as Record<string, unknown>[])
+      : [];
+    const historyNote = staffAction
+      ? staffAction === "ACCEPT"
+        ? `Staff ${myStaff?.name || ""} accepted assignment`
+        : `Staff ${myStaff?.name || ""} rejected assignment${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}`
+      : isStaffAssign
+        ? validatedStaff
+          ? `Assigned staff ${validatedStaff.name}`
+          : "Staff unassigned"
+        : isReschedule
+          ? `Rescheduled to ${nextStartDate.toISOString().slice(0, 10)} ${nextTimeSlot}`
+          : `Status changed to ${nextStatus}`;
+
+    const nextHistory = [
+      ...existingHistory,
+      {
+        status: nextStatus,
+        staffAssignmentStatus: staffAction
+          ? staffAction === "ACCEPT"
+            ? "ACCEPTED"
+            : "REJECTED"
+          : isStaffAssign
+            ? validatedStaff
+              ? "PENDING"
+              : "NONE"
+            : booking.staffAssignmentStatus,
+        actorId: user.id,
+        actorRole: user.role,
+        note: historyNote,
+        at: new Date().toISOString(),
+      },
+    ] as Prisma.InputJsonValue;
 
     const updated = await prisma.$transaction(async (tx) => {
       if (isReschedule && nextTimeSlot) {
@@ -140,14 +241,51 @@ export async function PATCH(
         }
       }
 
+      if (staffAction) {
+        const guard = await tx.booking.updateMany({
+          where: {
+            id,
+            staffId: myStaff!.id,
+            ...(staffAction === "ACCEPT" ? { staffAssignmentStatus: { in: ["PENDING", "NONE"] } } : {}),
+          },
+          data: {
+            ...(staffAction === "ACCEPT"
+              ? { staffAssignmentStatus: "ACCEPTED", staffRejectionReason: null }
+              : {
+                  staffId: null,
+                  staffAssignmentStatus: "REJECTED",
+                  staffRejectionReason: parsed.data.staffRejectionReason?.trim() || "Declined by staff",
+                }),
+            statusHistory: nextHistory,
+          },
+        });
+        if (guard.count === 0) {
+          throw new Error("ASSIGNMENT_CONFLICT");
+        }
+        return tx.booking.findUniqueOrThrow({ where: { id } });
+      }
+
       return tx.booking.update({
         where: { id },
         data: {
           status: nextStatus,
           startDate: nextStartDate,
           timeSlot: nextTimeSlot,
-          cancellationReason: parsed.data.cancellationReason,
-          staffId: parsed.data.staffId ?? booking.staffId,
+          cancellationReason: parsed.data.cancellationReason ?? booking.cancellationReason,
+          ...(parsed.data.serviceAddress !== undefined
+            ? { serviceAddress: parsed.data.serviceAddress.trim() || null }
+            : {}),
+          ...(parsed.data.servicePinCode !== undefined
+            ? { servicePinCode: parsed.data.servicePinCode.trim() || null }
+            : {}),
+          ...(isStaffAssign
+            ? {
+                staffId: validatedStaff ? validatedStaff.id : null,
+                staffAssignmentStatus: validatedStaff ? "PENDING" : "NONE",
+                staffRejectionReason: null,
+              }
+            : {}),
+          statusHistory: nextHistory,
         },
       });
     });
@@ -174,24 +312,75 @@ export async function PATCH(
       });
     }
 
-    const notifyUserId = isCustomer ? booking.providerId : booking.customerId;
-    await prisma.notification.create({
-      data: {
-        userId: notifyUserId,
-        title: `Booking ${nextStatus.replaceAll("_", " ")}`,
-        body: `Booking ${booking.bookingNumber} (${booking.service.title}) is now ${nextStatus}.`,
-        type: "BOOKING",
-        link: "/dashboard?tab=bookings",
-      },
-    });
+    // Notifications
+    if (staffAction) {
+      await prisma.notification.create({
+        data: {
+          userId: booking.providerId,
+          title:
+            staffAction === "ACCEPT"
+              ? `Staff Accepted Booking ${booking.bookingNumber}`
+              : `Staff Declined Booking ${booking.bookingNumber}`,
+          body:
+            staffAction === "ACCEPT"
+              ? `${myStaff?.name || "Staff"} accepted ${booking.service.title}.`
+              : `${myStaff?.name || "Staff"} declined ${booking.service.title}${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}. Please reassign.`,
+          type: "BOOKING",
+          link: "/dashboard?tab=bookings",
+        },
+      });
+      if (staffAction === "ACCEPT") {
+        await prisma.notification.create({
+          data: {
+            userId: booking.customerId,
+            title: `Staff Confirmed for ${booking.bookingNumber}`,
+            body: `${myStaff?.name || "A technician"} has confirmed your ${booking.service.title} appointment.`,
+            type: "BOOKING",
+            link: "/dashboard?tab=bookings",
+          },
+        });
+      }
+    } else if (isStaffAssign && validatedStaff) {
+      if (validatedStaff.userId) {
+        await prisma.notification.create({
+          data: {
+            userId: validatedStaff.userId,
+            title: `New Job Assignment: ${booking.bookingNumber}`,
+            body: `You were assigned to ${booking.service.title} on ${nextStartDate.toDateString()} at ${nextTimeSlot || "TBD"}.`,
+            type: "BOOKING",
+            link: "/dashboard?tab=bookings",
+          },
+        });
+      }
+      await prisma.notification.create({
+        data: {
+          userId: booking.customerId,
+          title: `Staff Assigned to ${booking.bookingNumber}`,
+          body: `${validatedStaff.name} has been assigned to your ${booking.service.title} booking.`,
+          type: "BOOKING",
+          link: "/dashboard?tab=bookings",
+        },
+      });
+    } else {
+      const notifyUserId = isCustomer ? booking.providerId : booking.customerId;
+      await prisma.notification.create({
+        data: {
+          userId: notifyUserId,
+          title: `Booking ${nextStatus.replaceAll("_", " ")}`,
+          body: `Booking ${booking.bookingNumber} (${booking.service.title}) is now ${nextStatus}.`,
+          type: "BOOKING",
+          link: "/dashboard?tab=bookings",
+        },
+      });
 
-    void sendEmail({
-      to: booking.customer.email,
-      subject: `Booking Update (${nextStatus}) — ${booking.bookingNumber}`,
-      title: "Booking Status Updated",
-      bodyHtml: `<p>Hi ${booking.customer.name}, your booking <strong>${booking.bookingNumber}</strong> (${booking.service.title}) is now <strong>${nextStatus.replaceAll("_", " ")}</strong>.</p>`,
-      cta: { label: "View Booking", url: `${env.APP_URL}/dashboard?tab=bookings` },
-    }).catch(() => {});
+      void sendEmail({
+        to: booking.customer.email,
+        subject: `Booking Update (${nextStatus}) — ${booking.bookingNumber}`,
+        title: "Booking Status Updated",
+        bodyHtml: `<p>Hi ${booking.customer.name}, your booking <strong>${booking.bookingNumber}</strong> (${booking.service.title}) is now <strong>${nextStatus.replaceAll("_", " ")}</strong>.</p>`,
+        cta: { label: "View Booking", url: `${env.APP_URL}/dashboard?tab=bookings` },
+      }).catch(() => {});
+    }
 
     return NextResponse.json({ booking: updated });
   } catch (err) {
@@ -201,6 +390,12 @@ export async function PATCH(
     if (err instanceof Error && err.message === "SLOT_CONFLICT") {
       return NextResponse.json(
         { error: "Selected time slot is already booked. Please choose another." },
+        { status: 409 }
+      );
+    }
+    if (err instanceof Error && err.message === "ASSIGNMENT_CONFLICT") {
+      return NextResponse.json(
+        { error: "This job assignment was already updated or reassigned." },
         { status: 409 }
       );
     }

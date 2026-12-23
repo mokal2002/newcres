@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { User as UserIcon, Users, Plus, Trash2, KeyRound, ShieldCheck, UserX } from "lucide-react";
+import { User as UserIcon, Users, Plus, Trash2, KeyRound, ShieldCheck, UserX, MapPin } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ interface ProfileUser {
   city: string | null;
   country: string | null;
   businessName: string | null;
+  servicePinCodes?: string[];
   isVerifiedProvider?: boolean;
   role: "CUSTOMER" | "PROVIDER" | "STAFF" | "ADMIN" | "SUPER_ADMIN";
 }
@@ -34,6 +35,9 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
   const [country, setCountry] = useState(user.country || "");
   const [businessName, setBusinessName] = useState(user.businessName || "");
   const [bio, setBio] = useState(user.bio || "");
+  const [pinCodes, setPinCodes] = useState<string[]>(user.servicePinCodes || []);
+  const [pinInput, setPinInput] = useState("");
+  const [savingPins, setSavingPins] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -140,6 +144,41 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
     fetch("/api/provider/verification").then((r) => {
       if (r.ok) r.json().then(setVerStatus);
     });
+  }
+
+  async function savePinCodes(nextPins: string[]) {
+    setSavingPins(true);
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ servicePinCodes: nextPins }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        toast.error(d.error || "Failed to update PIN codes");
+        return;
+      }
+      setPinCodes(d.user?.servicePinCodes || nextPins);
+      toast.success("Service area PIN codes saved");
+    } finally {
+      setSavingPins(false);
+    }
+  }
+
+  async function addPinCode(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = pinInput.trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleaned)) {
+      toast.error("Enter a valid 6-digit Indian PIN code (e.g. 400001).");
+      return;
+    }
+    if (pinCodes.includes(cleaned)) {
+      toast.error("PIN code already added.");
+      return;
+    }
+    await savePinCodes([...pinCodes, cleaned]);
+    setPinInput("");
   }
 
   async function submitDeletion(e: React.FormEvent) {
@@ -255,6 +294,51 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
           </form>
         </CardContent>
       </Card>
+
+      {(user.role === "PROVIDER" || user.role === "ADMIN" || user.role === "SUPER_ADMIN") && (
+        <Card className="rounded-2xl border-border/80 shadow-xs">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5 text-primary" /> Service Area Indian PIN Codes
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-xs text-muted-foreground">
+              Define the 6-digit Indian postal PIN codes where your services are available. Services with &quot;Inherit Provider PIN Codes&quot; enabled automatically serve these areas.
+            </p>
+            <form onSubmit={addPinCode} className="flex gap-2 max-w-sm">
+              <Input
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                maxLength={6}
+                placeholder="e.g. 400001"
+              />
+              <Button type="submit" disabled={savingPins}>
+                <Plus className="h-4 w-4 mr-1" /> Add PIN
+              </Button>
+            </form>
+            {pinCodes.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No PIN code restrictions configured yet (all locations accepted).</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {pinCodes.map((pin) => (
+                  <Badge key={pin} variant="secondary" className="gap-1.5 px-3 py-1">
+                    {pin}
+                    <button
+                      type="button"
+                      onClick={() => savePinCodes(pinCodes.filter((p) => p !== pin))}
+                      aria-label={`Remove PIN ${pin}`}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      ×
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {(user.role === "PROVIDER" || user.role === "ADMIN" || user.role === "SUPER_ADMIN") && (
         <Card className="rounded-2xl border-border/80 shadow-xs">

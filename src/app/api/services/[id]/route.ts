@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth, AuthError } from "@/lib/auth";
-import { serviceCreateSchema } from "@/lib/validations";
+import { requireAuth, getSessionUser, AuthError } from "@/lib/auth";
+import { serviceUpdateSchema } from "@/lib/validations";
 
 export async function GET(
   _request: Request,
@@ -24,6 +24,7 @@ export async function GET(
             city: true,
             country: true,
             isVerifiedProvider: true,
+            servicePinCodes: true,
             createdAt: true,
             staffMembers: {
               where: { isActive: true },
@@ -43,6 +44,18 @@ export async function GET(
 
     if (!service) {
       return NextResponse.json({ error: "Service not found" }, { status: 404 });
+    }
+
+    if (service.status !== "PUBLISHED") {
+      const viewer = await getSessionUser();
+      const canView =
+        viewer &&
+        (viewer.id === service.providerId ||
+          viewer.role === "ADMIN" ||
+          viewer.role === "SUPER_ADMIN");
+      if (!canView) {
+        return NextResponse.json({ error: "Service not found" }, { status: 404 });
+      }
     }
 
     return NextResponse.json({ service });
@@ -70,7 +83,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const parsed = serviceCreateSchema.partial().safeParse(body);
+    const parsed = serviceUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid update payload" },

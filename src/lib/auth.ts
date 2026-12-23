@@ -101,6 +101,7 @@ export async function getSessionUser() {
         isActive: true,
         emailVerified: true,
         payoutMethod: true,
+        servicePinCodes: true,
         createdAt: true,
       },
     });

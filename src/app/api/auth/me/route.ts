@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, requireAuth, AuthError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { normalizePinCodes } from "@/lib/pincode";
 
 const profileUpdateSchema = z.object({
   firstName: z.string().min(1).max(80).optional(),
@@ -14,6 +15,7 @@ const profileUpdateSchema = z.object({
   businessName: z.string().max(120).optional(),
   avatarUrl: z.string().max(500).optional(),
   payoutMethod: z.string().max(50).optional(),
+  servicePinCodes: z.array(z.string()).optional(),
 });
 
 export async function GET() {
@@ -37,6 +39,18 @@ export async function PATCH(request: Request) {
     }
 
     const data = parsed.data;
+    let validatedPinCodes: string[] | undefined = undefined;
+    if (data.servicePinCodes !== undefined) {
+      const { valid, invalid } = normalizePinCodes(data.servicePinCodes);
+      if (invalid.length > 0) {
+        return NextResponse.json(
+          { error: `Invalid Indian PIN code(s): ${invalid.join(", ")}. Must be 6 digits starting with 1-9.` },
+          { status: 400 }
+        );
+      }
+      validatedPinCodes = valid;
+    }
+
     const firstName = data.firstName ?? user.firstName ?? "";
     const lastName = data.lastName ?? user.lastName ?? "";
     const name = `${firstName} ${lastName}`.trim() || user.name;
@@ -45,6 +59,7 @@ export async function PATCH(request: Request) {
       where: { id: user.id },
       data: {
         ...data,
+        ...(validatedPinCodes !== undefined ? { servicePinCodes: validatedPinCodes } : {}),
         name,
       },
       select: {
@@ -63,6 +78,7 @@ export async function PATCH(request: Request) {
         businessName: true,
         isVerifiedProvider: true,
         payoutMethod: true,
+        servicePinCodes: true,
       },
     });
 
