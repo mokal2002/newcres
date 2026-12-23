@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = "QaPass123!") {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -23,11 +23,11 @@ async function main() {
   };
 
   // Seeded QA accounts
-  const cust1 = await login("qa-customer-1@qa.crescent.local");
-  const cust2 = await login("qa-customer-2@qa.crescent.local");
-  const prov1 = await login("qa-provider-1@qa.crescent.local");
-  const prov2 = await login("qa-provider-2@qa.crescent.local");
-  const staff1 = await login("qa-staff-1@qa.crescent.local");
+  const cust1 = await login("qa-customer-1@crescent.local");
+  const cust2 = await login("qa-customer-2@crescent.local");
+  const prov1 = await login("qa-provider-a@crescent.local");
+  const prov2 = await login("qa-provider-b@crescent.local");
+  const staff1 = await login("qa-staff-a1@crescent.local");
   assert.equal(cust1.status, 200);
   assert.equal(cust2.status, 200);
   assert.equal(prov1.status, 200);
@@ -41,7 +41,7 @@ async function main() {
   assert.ok(svc, "qa-deep-clean-service must exist via qa-seed.mjs");
 
   const staffMember = await prisma.staffMember.findFirst({
-    where: { email: "qa-staff-1@qa.crescent.local", providerId: prov1.json.user.id },
+    where: { email: "qa-staff-a1@crescent.local", providerId: prov1.json.user.id },
   });
   assert.ok(staffMember, "qa-staff-1 must exist under qa-provider-1");
 
@@ -68,12 +68,12 @@ async function main() {
     fetch(`${BASE}/api/bookings`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
-      body: JSON.stringify({ serviceId: svc.id, startDate: slotDate, timeSlot: slotTime }),
+      body: JSON.stringify({ serviceId: svc.id, startDate: slotDate, timeSlot: slotTime, servicePinCode: "400001" }),
     }),
     fetch(`${BASE}/api/bookings`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cust2.cookie },
-      body: JSON.stringify({ serviceId: svc.id, startDate: slotDate, timeSlot: slotTime }),
+      body: JSON.stringify({ serviceId: svc.id, startDate: slotDate, timeSlot: slotTime, servicePinCode: "400001" }),
     }),
   ]);
   const statuses = [bA.status, bB.status].sort((a, b) => a - b);
@@ -253,7 +253,7 @@ async function main() {
   const b2Res = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: loserCookie },
-    body: JSON.stringify({ serviceId: svc.id, startDate: cancelDate, timeSlot: "04:00 PM" }),
+    body: JSON.stringify({ serviceId: svc.id, startDate: cancelDate, timeSlot: "04:00 PM", servicePinCode: "400001" }),
   });
   assert.equal(b2Res.status, 201);
   const b2Id = (await b2Res.json()).booking.id;

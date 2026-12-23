@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = "QaPass123!") {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -23,13 +23,13 @@ async function main() {
   };
 
   // Use existing seeded QA accounts + create 2 staff for Provider B via API
-  const provA = await login("qa-provider-1@qa.crescent.local");
-  const provB = await login("qa-provider-2@qa.crescent.local");
-  const staffA1 = await login("qa-staff-1@qa.crescent.local");
-  const staffA2 = await login("qa-staff-2@qa.crescent.local");
-  const cust1 = await login("qa-customer-1@qa.crescent.local");
-  const cust2 = await login("qa-customer-2@qa.crescent.local");
-  const admin = await login("qa-admin-1@qa.crescent.local");
+  const provA = await login("qa-provider-a@crescent.local");
+  const provB = await login("qa-provider-b@crescent.local");
+  const staffA1 = await login("qa-staff-a1@crescent.local");
+  const staffA2 = await login("qa-staff-a2@crescent.local");
+  const cust1 = await login("qa-customer-1@crescent.local");
+  const cust2 = await login("qa-customer-2@crescent.local");
+  const admin = await login("qa-admin@crescent.local");
 
   for (const [label, s] of [
     ["provA", provA],
@@ -44,17 +44,17 @@ async function main() {
   }
 
   // Create Staff B1 and B2 under Provider B via POST /api/staff
-  const b1Email = `qa-staff-b1-${Date.now()}@qa.crescent.local`;
-  const b2Email = `qa-staff-b2-${Date.now()}@qa.crescent.local`;
+  const b1Email = `qa-staff-b1-${Date.now()}@crescent.local`;
+  const b2Email = `qa-staff-b2-${Date.now()}@crescent.local`;
   const sb1Create = await fetch(`${BASE}/api/staff`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: provB.cookie },
-    body: JSON.stringify({ name: "Staff B1", email: b1Email, role: "Plumber", password: "QaPass123!" }),
+    body: JSON.stringify({ name: "Staff B1", email: b1Email, role: "Plumber", password: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   const sb2Create = await fetch(`${BASE}/api/staff`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: provB.cookie },
-    body: JSON.stringify({ name: "Staff B2", email: b2Email, role: "Electrician", password: "QaPass123!" }),
+    body: JSON.stringify({ name: "Staff B2", email: b2Email, role: "Electrician", password: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   assert.equal(sb1Create.status, 201);
   assert.equal(sb2Create.status, 201);
@@ -182,8 +182,8 @@ async function main() {
   pass("All cross-provider & cross-customer IDOR attempts blocked with 403 Forbidden");
 
   // Workflow A: Provider A assigns Staff A1 -> A1 rejects -> Provider A reassigns Staff A2 -> A2 accepts
-  const staffA1Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-1@qa.crescent.local" } });
-  const staffA2Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-2@qa.crescent.local" } });
+  const staffA1Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-a1@crescent.local" } });
+  const staffA2Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-a2@crescent.local" } });
   assert.ok(staffA1Rec && staffA2Rec);
 
   const assignA1 = await fetch(`${BASE}/api/bookings/${bookA.id}`, {

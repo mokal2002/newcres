@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = "QaPass123!") {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -22,9 +22,9 @@ async function main() {
     console.log(`[PASS] ${m}`);
   };
 
-  const cust = await login("qa-customer-5@qa.crescent.local");
-  const prov = await login("qa-provider-4@qa.crescent.local");
-  const admin = await login("qa-admin-1@qa.crescent.local");
+  const cust = await login("qa-customer-3@crescent.local");
+  const prov = await login("qa-provider-b@crescent.local");
+  const admin = await login("qa-admin@crescent.local");
 
   // 1. Change Password
   const badPw = await fetch(`${BASE}/api/auth/change-password`, {
@@ -36,14 +36,14 @@ async function main() {
   const okPw = await fetch(`${BASE}/api/auth/change-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ currentPassword: "QaPass123!", newPassword: "NewQaPass123!" }),
+    body: JSON.stringify({ currentPassword: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()), newPassword: "NewQaPass123!" }),
   });
   assert.equal(okPw.status, 200);
   // Restore original password
   await fetch(`${BASE}/api/auth/change-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ currentPassword: "NewQaPass123!", newPassword: "QaPass123!" }),
+    body: JSON.stringify({ currentPassword: "NewQaPass123!", newPassword: (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   pass("Customer change-password rejects wrong password (400) and updates valid password (200)");
 
@@ -91,7 +91,7 @@ async function main() {
   const bRes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ serviceId: svc.id, startDate: d1, timeSlot: "09:00 AM" }),
+    body: JSON.stringify({ serviceId: svc.id, startDate: d1, timeSlot: "09:00 AM", servicePinCode: "400001" }),
   });
   assert.equal(bRes.status, 201);
   const bId = (await bRes.json()).booking.id;

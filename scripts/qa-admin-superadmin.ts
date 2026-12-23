@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = "QaPass123!") {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -23,11 +23,11 @@ async function main() {
   };
 
   // 1. Login all 5 roles
-  const cust = await login("qa-customer-1@qa.crescent.local");
-  const prov = await login("qa-provider-1@qa.crescent.local");
-  const staff = await login("qa-staff-1@qa.crescent.local");
-  const admin = await login("qa-admin-1@qa.crescent.local");
-  const superAdmin = await login("qa-superadmin-1@qa.crescent.local");
+  const cust = await login("qa-customer-1@crescent.local");
+  const prov = await login("qa-provider-a@crescent.local");
+  const staff = await login("qa-staff-a1@crescent.local");
+  const admin = await login("qa-admin@crescent.local");
+  const superAdmin = await login("qa-superadmin@crescent.local");
 
   assert.equal(cust.status, 200);
   assert.equal(prov.status, 200);
@@ -143,7 +143,7 @@ async function main() {
   const svc = await prisma.service.findUnique({ where: { slug: "qa-deep-clean-service" } });
   assert.ok(svc);
   const staffMember = await prisma.staffMember.findFirst({
-    where: { email: "qa-staff-1@qa.crescent.local", providerId: prov.json.user.id },
+    where: { email: "qa-staff-a1@crescent.local", providerId: prov.json.user.id },
   });
   assert.ok(staffMember);
 
@@ -151,7 +151,7 @@ async function main() {
   const bRes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ serviceId: svc.id, startDate: slotDate, timeSlot: "11:00 AM" }),
+    body: JSON.stringify({ serviceId: svc.id, startDate: slotDate, timeSlot: "11:00 AM", servicePinCode: "400001" }),
   });
   assert.equal(bRes.status, 201);
   const bookingId = (await bRes.json()).booking.id;
@@ -203,7 +203,7 @@ async function main() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: `qa-evil-${forbiddenRole.toLowerCase()}@qa.crescent.local`,
+        email: `qa-evil-${forbiddenRole.toLowerCase()}@crescent.local`,
         password: "QaPassword123!",
         firstName: "Evil",
         lastName: "Actor",

@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import Stripe from "stripe";
 import assert from "node:assert/strict";
 
 const BASE = "http://localhost:3000";
 
-async function login(email, password = "QaPass123!") {
+async function login(email, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -92,8 +93,8 @@ async function main() {
   pass("POST /api/payments/webhook/stripe rejects invalid/unconfigured webhook -> 400");
 
   // 5. End-to-end sandbox checkout + duplicate payment rejection + status endpoint
-  const cust = await login("qa-customer-1@qa.crescent.local");
-  const cust2 = await login("qa-customer-2@qa.crescent.local");
+  const cust = await login("qa-customer-1@crescent.local");
+  const cust2 = await login("qa-customer-2@crescent.local");
   const svcRes = await fetch(`${BASE}/api/services?q=QA%20Deep%20Clean`);
   const svcJson = await svcRes.json();
   const qaSvc = (svcJson.services || []).find((s) => s.slug === "qa-deep-clean-service");
@@ -103,7 +104,7 @@ async function main() {
   const bkRes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ serviceId: qaSvc.id, startDate: slotDate, timeSlot: "14:00" }),
+    body: JSON.stringify({ serviceId: qaSvc.id, startDate: slotDate, timeSlot: "14:00", servicePinCode: "400001" }),
   });
   const bkJson = await bkRes.json();
   assert.equal(bkRes.status, 201);

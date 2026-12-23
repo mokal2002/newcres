@@ -1,3 +1,4 @@
+import fs from "node:fs";
 const BASE = "http://localhost:3000";
 
 const results = [];
@@ -22,7 +23,7 @@ async function req(path, opts = {}, cookie = "") {
   return { status: res.status, headers: res.headers, json, text };
 }
 
-async function login(email, password = "QaPass123!") {
+async function login(email, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await req("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
@@ -34,14 +35,14 @@ async function login(email, password = "QaPass123!") {
 
 async function main() {
   // 1. Login isolated QA accounts
-  const superAdmin = await login("qa-superadmin-1@qa.crescent.local");
-  const admin = await login("qa-admin-1@qa.crescent.local");
-  const cust1 = await login("qa-customer-1@qa.crescent.local");
-  const cust2 = await login("qa-customer-2@qa.crescent.local");
-  const cust3 = await login("qa-customer-3@qa.crescent.local");
-  const prov1 = await login("qa-provider-1@qa.crescent.local");
-  const prov2 = await login("qa-provider-2@qa.crescent.local");
-  const staff1 = await login("qa-staff-1@qa.crescent.local");
+  const superAdmin = await login("qa-superadmin@crescent.local");
+  const admin = await login("qa-admin@crescent.local");
+  const cust1 = await login("qa-customer-1@crescent.local");
+  const cust2 = await login("qa-customer-2@crescent.local");
+  const cust3 = await login("qa-customer-3@crescent.local");
+  const prov1 = await login("qa-provider-a@crescent.local");
+  const prov2 = await login("qa-provider-b@crescent.local");
+  const staff1 = await login("qa-staff-a1@crescent.local");
 
   record("Auth", "Admin QA login", admin.status === 200 && Boolean(admin.cookie));
   record("Auth", "Customer QA login", cust1.status === 200 && Boolean(cust1.cookie));
@@ -109,8 +110,8 @@ async function main() {
   const raceDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   const slot = "10:00";
   const [raceA, raceB] = await Promise.all([
-    req("/api/bookings", { method: "POST", body: JSON.stringify({ serviceId: qaService.id, startDate: raceDate, timeSlot: slot }) }, cust2.cookie),
-    req("/api/bookings", { method: "POST", body: JSON.stringify({ serviceId: qaService.id, startDate: raceDate, timeSlot: slot }) }, cust3.cookie),
+    req("/api/bookings", { method: "POST", body: JSON.stringify({ serviceId: qaService.id, startDate: raceDate, timeSlot: slot, servicePinCode: "400001" }) }, cust2.cookie),
+    req("/api/bookings", { method: "POST", body: JSON.stringify({ serviceId: qaService.id, startDate: raceDate, timeSlot: slot, servicePinCode: "400001" }) }, cust3.cookie),
   ]);
   const statuses = [raceA.status, raceB.status].sort();
   record(

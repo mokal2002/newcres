@@ -10,7 +10,7 @@ import { PaymentService } from "../src/lib/payments/payment-service";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = "QaPass123!") {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -216,7 +216,7 @@ async function main() {
   delete process.env.STRIPE_SECRET_KEY;
   delete process.env.RAZORPAY_KEY_ID;
   delete process.env.RAZORPAY_KEY_SECRET;
-  const cust = await login("qa-customer-1@qa.crescent.local");
+  const cust = await login("qa-customer-1@crescent.local");
   const custId = cust.json.user.id;
   const svc = await prisma.service.findUnique({ where: { slug: "qa-deep-clean-service" } });
   assert.ok(svc, "QA service exists");
@@ -355,7 +355,7 @@ async function main() {
     () =>
       PaymentService.initiateCheckout(booking.id, {
         id: custId,
-        email: "qa-customer-1@qa.crescent.local",
+        email: "qa-customer-1@crescent.local",
         name: "QA Customer 1",
       }),
     (err: unknown) => (err as { status?: number })?.status === 400
@@ -366,13 +366,13 @@ async function main() {
   pass("Currency mismatch (GBP on domestic INR Razorpay) blocked with 400");
 
   // 8. Complete 7-step E2E lifecycle: Book -> Pay -> Provider sees -> Commission -> Refund -> Admin sees history
-  const prov = await login("qa-provider-1@qa.crescent.local");
-  const adm = await login("qa-admin-1@qa.crescent.local");
+  const prov = await login("qa-provider-a@crescent.local");
+  const adm = await login("qa-admin@crescent.local");
   const e2eSlotDate = new Date(Date.now() + 25 * 86_400_000).toISOString().slice(0, 10);
   const e2eBook = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },
-    body: JSON.stringify({ serviceId: svc.id, startDate: e2eSlotDate, timeSlot: "16:00" }),
+    body: JSON.stringify({ serviceId: svc.id, startDate: e2eSlotDate, timeSlot: "16:00", servicePinCode: "400001" }),
   });
   const e2eBookJson = await e2eBook.json();
   assert.equal(e2eBook.status, 201);

@@ -1,8 +1,9 @@
 import os from "node:os";
 
+import fs from "node:fs";
 const BASE = "http://localhost:3000";
 
-async function login(email, password = "QaPass123!") {
+async function login(email, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -64,8 +65,8 @@ async function runStage(vus, requestsPerVu, targets) {
 }
 
 async function main() {
-  const custCookie = await login("qa-customer-1@qa.crescent.local");
-  const adminCookie = await login("qa-admin-1@qa.crescent.local");
+  const custCookie = await login("qa-customer-1@crescent.local");
+  const adminCookie = await login("qa-admin@crescent.local");
 
   const targets = [
     { path: "/" },

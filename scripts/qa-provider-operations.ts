@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 const BASE = "http://localhost:3000";
 
-async function login(email: string, password = "QaPass123!") {
+async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const fs = require("node:fs"); const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -22,11 +22,11 @@ async function main() {
     console.log(`[PASS] ${msg}`);
   };
 
-  const cust1 = await login("qa-customer-1@qa.crescent.local");
-  const prov1 = await login("qa-provider-1@qa.crescent.local");
-  const prov2 = await login("qa-provider-2@qa.crescent.local");
-  const staff1 = await login("qa-staff-1@qa.crescent.local");
-  const admin = await login("qa-admin-1@qa.crescent.local");
+  const cust1 = await login("qa-customer-1@crescent.local");
+  const prov1 = await login("qa-provider-a@crescent.local");
+  const prov2 = await login("qa-provider-b@crescent.local");
+  const staff1 = await login("qa-staff-a1@crescent.local");
+  const admin = await login("qa-admin@crescent.local");
   assert.equal(cust1.status, 200);
   assert.equal(prov1.status, 200);
   assert.equal(prov2.status, 200);
@@ -151,7 +151,7 @@ async function main() {
 
   // 4. Staff CRUD, Deactivation Guard, Cross-Provider Isolation & Job Acceptance
   const staffMember = await prisma.staffMember.findFirst({
-    where: { email: "qa-staff-1@qa.crescent.local", providerId: prov1.json.user.id },
+    where: { email: "qa-staff-a1@crescent.local", providerId: prov1.json.user.id },
   });
   assert.ok(staffMember);
 
@@ -251,11 +251,11 @@ async function main() {
   assert.equal(adminUiRes.status, 200);
   pass("Admin provider oversight API & UI verified with zero credential exposure");
 
-  // Restore prov1 servicePinCodes to [] so other QA suites aren't restricted
+  // Restore prov1 servicePinCodes to ["400001", "400002"]
   await fetch(`${BASE}/api/auth/me`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
-    body: JSON.stringify({ servicePinCodes: [] }),
+    body: JSON.stringify({ servicePinCodes: ["400001", "400002"] }),
   });
 
   console.log(`\nALL PROVIDER OPERATIONS CHECKS PASSED (${passed}/${passed})`);

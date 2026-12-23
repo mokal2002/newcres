@@ -1,4 +1,14 @@
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+
+const QA_PASS =
+  process.env.QA_SEED_PASSWORD ||
+  (() => {
+    const m = fs.existsSync(".env")
+      ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m)
+      : null;
+    return m ? m[1] : "";
+  })();
 
 const SHOT_DIR =
   "C:/Users/Swapnil Mokal/.gemini/antigravity/brain/4089558c-4286-4a81-9a4d-49d388b8ccea/scratch/pw-screenshots";
@@ -97,12 +107,12 @@ test.describe("Crescent Full Interactive Workflows", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/login");
-    await page.fill("#email", "customer@truelysell.local");
-    await page.fill("#password", "Customer123!");
+    await page.fill("#email", "qa-customer-1@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
-    await expect(page.getByRole("heading", { name: "Welcome, Alex Customer" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome, QA Customer 1" })).toBeVisible();
     await page.screenshot({ path: `${SHOT_DIR}/dashboard-customer.png` });
 
     // Switch through all customer dashboard tabs
@@ -110,7 +120,7 @@ test.describe("Crescent Full Interactive Workflows", () => {
     await page.getByRole("tab", { name: "Notifications" }).click();
     await page.getByRole("tab", { name: "Favorites" }).click();
     await page.getByRole("tab", { name: "Profile & Settings" }).click();
-    await expect(page.locator("#p-fn")).toHaveValue("Alex");
+    await expect(page.locator("#p-fn")).toHaveValue("QA");
 
     // Theme toggle switches html class
     const beforeDark = await page.evaluate(() =>
@@ -123,16 +133,16 @@ test.describe("Crescent Full Interactive Workflows", () => {
     expect(afterDark).not.toBe(beforeDark);
 
     // Browse service detail
-    await page.goto("/services/desk-appliance");
-    await expect(page.getByRole("heading", { name: "Desk Appliance" })).toBeVisible();
+    await page.goto("/services/qa-deep-clean-service");
+    await expect(page.getByRole("heading", { name: "QA Deep Clean Service" })).toBeVisible();
     await page.screenshot({ path: `${SHOT_DIR}/service-detail.png` });
   });
 
   test("Provider workflow: login, services, bookings, wallet & staff", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/login");
-    await page.fill("#email", "provider@truelysell.local");
-    await page.fill("#password", "Provider123!");
+    await page.fill("#email", "qa-provider-a@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
@@ -147,8 +157,8 @@ test.describe("Crescent Full Interactive Workflows", () => {
   test("Admin workflow: login, metrics, commission setting persistence", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/login");
-    await page.fill("#email", "admin@truelysell.local");
-    await page.fill("#password", "Admin123!");
+    await page.fill("#email", "qa-admin@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
@@ -167,8 +177,8 @@ test.describe("Crescent Full Interactive Workflows", () => {
   test("Staff workflow: login, assigned jobs view, and restricted access", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/login");
-    await page.fill("#email", "staff@crescent.local");
-    await page.fill("#password", "Staff123!");
+    await page.fill("#email", "qa-staff-a1@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
@@ -179,8 +189,8 @@ test.describe("Crescent Full Interactive Workflows", () => {
 
   test("Non-admin user cannot access /admin control panel", async ({ page }) => {
     await page.goto("/login");
-    await page.fill("#email", "customer@truelysell.local");
-    await page.fill("#password", "Customer123!");
+    await page.fill("#email", "qa-customer-1@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
@@ -194,8 +204,8 @@ test.describe("Crescent Full Interactive Workflows", () => {
     page.on("pageerror", (e) => errors.push(e.message));
 
     await page.goto("/login");
-    await page.fill("#email", "admin@truelysell.local");
-    await page.fill("#password", "Admin123!");
+    await page.fill("#email", "qa-admin@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
@@ -225,8 +235,8 @@ test.describe("Crescent Full Interactive Workflows", () => {
 
   test("Razorpay Checkout.js integration: modal open, verify callback & confirmation", async ({ page }) => {
     await page.goto("/login");
-    await page.fill("#email", "customer@truelysell.local");
-    await page.fill("#password", "Customer123!");
+    await page.fill("#email", "qa-customer-1@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
@@ -318,8 +328,8 @@ test.describe("Crescent Full Interactive Workflows", () => {
 
   test("Razorpay Checkout.js handles script failure & modal dismissal cleanly", async ({ page }) => {
     await page.goto("/login");
-    await page.fill("#email", "customer@truelysell.local");
-    await page.fill("#password", "Customer123!");
+    await page.fill("#email", "qa-customer-1@crescent.local");
+    await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
 
