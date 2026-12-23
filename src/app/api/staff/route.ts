@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole, hashPassword, AuthError } from "@/lib/auth";
+import { getExistingBookingWindow, validateSchedulingRules } from "@/lib/scheduling";
+import type { Prisma } from "@prisma/client";
 
 export async function GET(request: Request) {
   try {
@@ -58,6 +60,9 @@ export async function GET(request: Request) {
         avatarUrl: m.avatarUrl,
         userId: m.userId,
         isActive: m.isActive,
+        workingHours: m.workingHours,
+        leaveDates: m.leaveDates,
+        serviceIds: m.serviceIds,
         providerId: m.providerId,
         createdAt: m.createdAt,
         completedJobs,
@@ -170,6 +175,10 @@ export async function PATCH(request: Request) {
       phone: z.string().max(30).nullable().optional(),
       role: z.string().max(80).nullable().optional(),
       isActive: z.boolean().optional(),
+      workingHours: z.record(z.string(), z.any()).nullable().optional(),
+      leaveDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(365).optional(),
+      serviceIds: z.array(z.string()).max(100).optional(),
+      confirmConflicts: z.boolean().optional(),
     });
     const parsed = schema.safeParse(body);
     if (!parsed.success) {
@@ -187,19 +196,106 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const { id, ...updates } = parsed.data;
+    const { id, confirmConflicts, serviceIds, workingHours, leaveDates, ...basicUpdates } = parsed.data;
+
+    if (serviceIds !== undefined && serviceIds.length > 0) {
+      const ownedCount = await prisma.service.count({
+        where: { id: { in: serviceIds }, providerId: existing.providerId },
+      });
+      if (ownedCount !== serviceIds.length) {
+        return NextResponse.json(
+          { error: "One or more selected services do not belong to this provider." },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Check existing upcoming assigned bookings for conflicts if schedule/skills/active changed
+    const scheduleTouched =
+      workingHours !== undefined ||
+      leaveDates !== undefined ||
+      serviceIds !== undefined ||
+      basicUpdates.isActive === false;
+
+    if (scheduleTouched) {
+      const upcoming = await prisma.booking.findMany({
+        where: {
+          staffId: id,
+          startDate: { gte: new Date() },
+          status: { notIn: ["COMPLETED", "CANCELLED", "EXPIRED"] },
+        },
+        select: {
+          id: true,
+          bookingNumber: true,
+          startDate: true,
+          endDate: true,
+          timeSlot: true,
+          service: { select: { id: true, title: true, durationMinutes: true, openingHours: true } },
+        },
+      });
+
+      const nextHours = workingHours !== undefined ? workingHours : existing.workingHours;
+      const nextLeave = leaveDates !== undefined ? leaveDates : existing.leaveDates;
+      const nextSkills = serviceIds !== undefined ? serviceIds : existing.serviceIds;
+
+      const conflicts: { bookingId: string; bookingNumber: string; reason: string }[] = [];
+      for (const b of upcoming) {
+        if (basicUpdates.isActive === false) {
+          conflicts.push({
+            bookingId: b.id,
+            bookingNumber: b.bookingNumber,
+            reason: "Staff member is assigned to this upcoming active booking.",
+          });
+          continue;
+        }
+        const win = getExistingBookingWindow(b, b.service.durationMinutes);
+        const dateKey = `${win.startAt.getFullYear()}-${String(win.startAt.getMonth() + 1).padStart(2, "0")}-${String(win.startAt.getDate()).padStart(2, "0")}`;
+        const check = validateSchedulingRules({
+          startAt: win.startAt,
+          endAt: win.endAt,
+          dateKey,
+          service: { id: b.service.id, openingHours: b.service.openingHours },
+          provider: { minBookingNoticeMinutes: 0, maxAdvanceBookingDays: 3650 },
+          staff: { workingHours: nextHours, leaveDates: nextLeave, serviceIds: nextSkills },
+        });
+        if (!check.ok) {
+          conflicts.push({
+            bookingId: b.id,
+            bookingNumber: b.bookingNumber,
+            reason: check.error,
+          });
+        }
+      }
+
+      if (conflicts.length > 0 && !confirmConflicts) {
+        return NextResponse.json(
+          {
+            error: `${conflicts.length} upcoming assigned booking(s) conflict with this schedule update.`,
+            requiresConfirmation: true,
+            conflicts,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       const m = await tx.staffMember.update({
         where: { id },
-        data: updates,
+        data: {
+          ...basicUpdates,
+          ...(workingHours !== undefined ? { workingHours: workingHours as Prisma.InputJsonValue } : {}),
+          ...(leaveDates !== undefined ? { leaveDates } : {}),
+          ...(serviceIds !== undefined ? { serviceIds } : {}),
+        },
       });
       if (m.userId) {
         await tx.user.update({
           where: { id: m.userId },
           data: {
-            ...(updates.name ? { name: updates.name } : {}),
-            ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
-            ...(updates.isActive !== undefined ? { isActive: updates.isActive } : {}),
+            ...(basicUpdates.name ? { name: basicUpdates.name } : {}),
+            ...(basicUpdates.phone !== undefined ? { phone: basicUpdates.phone } : {}),
+            ...(basicUpdates.isActive !== undefined ? { isActive: basicUpdates.isActive } : {}),
           },
         });
       }

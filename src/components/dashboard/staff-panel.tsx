@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, Plus, Search, Pencil, Trash2, CheckCircle2, Clock } from "lucide-react";
+import { Users, Plus, Search, Pencil, Trash2, CheckCircle2, Clock, CalendarRange } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,10 +37,24 @@ interface StaffItem {
   role: string | null;
   isActive: boolean;
   userId: string | null;
+  workingHours?: Record<string, { enabled?: boolean; start?: string; end?: string }> | null;
+  leaveDates?: string[];
+  serviceIds?: string[];
   completedJobs: number;
   pendingJobs: number;
   recentBookings: StaffBookingSummary[];
 }
+
+const STAFF_DAYS = [
+  { key: "mon", label: "Mon" },
+  { key: "tue", label: "Tue" },
+  { key: "wed", label: "Wed" },
+  { key: "thu", label: "Thu" },
+  { key: "fri", label: "Fri" },
+  { key: "sat", label: "Sat" },
+  { key: "sun", label: "Sun" },
+];
+const STAFF_TIMES = ["08:00 AM", "09:00 AM", "10:00 AM", "12:00 PM", "02:00 PM", "05:00 PM", "06:00 PM", "08:00 PM"];
 
 export function StaffPanel() {
   const [staff, setStaff] = useState<StaffItem[]>([]);
@@ -63,6 +77,16 @@ export function StaffPanel() {
   const [editRole, setEditRole] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Schedule & skills dialog state
+  const [providerServices, setProviderServices] = useState<{ id: string; title: string }[]>([]);
+  const [schedTarget, setSchedTarget] = useState<StaffItem | null>(null);
+  const [schedSkills, setSchedSkills] = useState<string[]>([]);
+  const [schedLeaves, setSchedLeaves] = useState<string[]>([]);
+  const [leaveInput, setLeaveInput] = useState("");
+  const [schedHours, setSchedHours] = useState<Record<string, { enabled: boolean; start: string; end: string }>>({});
+  const [savingSched, setSavingSched] = useState(false);
+  const [schedConflicts, setSchedConflicts] = useState<{ bookingNumber: string; reason: string }[]>([]);
+
   async function loadStaff() {
     setLoading(true);
     try {
@@ -82,9 +106,63 @@ export function StaffPanel() {
   useEffect(() => {
     const t = setTimeout(() => {
       void loadStaff();
+      fetch("/api/services?scope=mine&limit=50")
+        .then((r) => (r.ok ? r.json() : { services: [] }))
+        .then((d) => setProviderServices(d.services || []));
     }, 0);
     return () => clearTimeout(t);
   }, [activeFilter]);
+
+  function openScheduleDialog(m: StaffItem) {
+    setSchedTarget(m);
+    setSchedSkills(m.serviceIds || []);
+    setSchedLeaves(m.leaveDates || []);
+    setLeaveInput("");
+    setSchedConflicts([]);
+    const base: Record<string, { enabled: boolean; start: string; end: string }> = {};
+    for (const d of STAFF_DAYS) {
+      const existing = m.workingHours?.[d.key];
+      base[d.key] = {
+        enabled: existing?.enabled !== false,
+        start: existing?.start || "09:00 AM",
+        end: existing?.end || "06:00 PM",
+      };
+    }
+    setSchedHours(base);
+  }
+
+  async function saveSchedule(confirmConflicts = false) {
+    if (!schedTarget) return;
+    setSavingSched(true);
+    try {
+      const res = await fetch("/api/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: schedTarget.id,
+          workingHours: schedHours,
+          leaveDates: schedLeaves,
+          serviceIds: schedSkills,
+          confirmConflicts,
+        }),
+      });
+      const d = await res.json();
+      if (res.status === 409 && d.requiresConfirmation) {
+        setSchedConflicts(d.conflicts || []);
+        return;
+      }
+      if (!res.ok) {
+        toast.error(d.error || "Failed to update staff schedule");
+        return;
+      }
+      toast.success(`Schedule & skills saved for ${schedTarget.name}`);
+      setSchedTarget(null);
+      setSchedConflicts([]);
+      void loadStaff();
+    } finally {
+      setSavingSched(false);
+    }
+  }
 
   async function handleAddStaff(e: React.FormEvent) {
     e.preventDefault();
@@ -259,16 +337,27 @@ export function StaffPanel() {
                           />
                         </div>
 
-                        <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1 border-t border-border/50">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground pt-1 border-t border-border/50">
                           <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 text-amber-500" /> {m.pendingJobs} active jobs
+                            <Clock className="h-3.5 w-3.5 text-amber-500" /> {m.pendingJobs} active
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> {m.completedJobs} completed
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> {m.completedJobs} done
                           </span>
+                          <Badge variant="outline" className="text-[10px]">
+                            {m.serviceIds && m.serviceIds.length > 0 ? `${m.serviceIds.length} skill(s)` : "All services"}
+                          </Badge>
+                          {(m.leaveDates?.length || 0) > 0 && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              {m.leaveDates?.length} leave day(s)
+                            </Badge>
+                          )}
                         </div>
 
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button size="sm" variant="secondary" onClick={() => openScheduleDialog(m)}>
+                            <CalendarRange className="h-3.5 w-3.5 mr-1" /> Schedule &amp; Skills
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
@@ -380,6 +469,157 @@ export function StaffPanel() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={Boolean(schedTarget)} onOpenChange={(o) => !o && setSchedTarget(null)}>
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Schedule &amp; Skills — {schedTarget?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5 text-sm">
+            {/* Service Skills */}
+            <div className="space-y-2">
+              <Label className="font-semibold">Qualified Services (leave unchecked for all services)</Label>
+              {providerServices.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No services created yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto rounded-lg border p-2.5">
+                  {providerServices.map((svc) => {
+                    const checked = schedSkills.includes(svc.id);
+                    return (
+                      <label key={svc.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setSchedSkills((prev) =>
+                              e.target.checked ? [...prev, svc.id] : prev.filter((id) => id !== svc.id)
+                            )
+                          }
+                        />
+                        <span className="truncate">{svc.title}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Weekly Hours */}
+            <div className="space-y-2">
+              <Label className="font-semibold">Weekly Working Hours</Label>
+              <div className="space-y-2">
+                {STAFF_DAYS.map((d) => {
+                  const row = schedHours[d.key] || { enabled: true, start: "09:00 AM", end: "06:00 PM" };
+                  return (
+                    <div key={d.key} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5">
+                      <div className="flex items-center gap-2 w-20">
+                        <Switch
+                          checked={row.enabled}
+                          onCheckedChange={(c) =>
+                            setSchedHours((prev) => ({ ...prev, [d.key]: { ...row, enabled: c } }))
+                          }
+                        />
+                        <span className="text-xs font-medium">{d.label}</span>
+                      </div>
+                      {row.enabled ? (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={row.start}
+                            onChange={(e) =>
+                              setSchedHours((prev) => ({ ...prev, [d.key]: { ...row, start: e.target.value } }))
+                            }
+                            className="h-8 rounded border border-input bg-background px-2 text-xs"
+                          >
+                            {STAFF_TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                          <span className="text-xs text-muted-foreground">–</span>
+                          <select
+                            value={row.end}
+                            onChange={(e) =>
+                              setSchedHours((prev) => ({ ...prev, [d.key]: { ...row, end: e.target.value } }))
+                            }
+                            className="h-8 rounded border border-input bg-background px-2 text-xs"
+                          >
+                            {STAFF_TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Off</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Leave Dates */}
+            <div className="space-y-2">
+              <Label className="font-semibold">Staff Leave / Unavailable Dates</Label>
+              <div className="flex gap-2">
+                <Input
+                  type="date"
+                  value={leaveInput}
+                  onChange={(e) => setLeaveInput(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    if (leaveInput && !schedLeaves.includes(leaveInput)) {
+                      setSchedLeaves((prev) => [...prev, leaveInput].sort());
+                      setLeaveInput("");
+                    }
+                  }}
+                >
+                  Add Leave
+                </Button>
+              </div>
+              {schedLeaves.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {schedLeaves.map((dt) => (
+                    <Badge key={dt} variant="secondary" className="gap-1.5 text-xs">
+                      {dt}
+                      <button
+                        type="button"
+                        onClick={() => setSchedLeaves((prev) => prev.filter((x) => x !== dt))}
+                        className="text-destructive font-bold"
+                        aria-label={`Remove leave ${dt}`}
+                      >
+                        ×
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {schedConflicts.length > 0 && (
+              <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 space-y-1.5">
+                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  {schedConflicts.length} upcoming assigned booking(s) conflict with this schedule:
+                </p>
+                {schedConflicts.map((c) => (
+                  <p key={c.bookingNumber} className="text-xs text-muted-foreground">
+                    • {c.bookingNumber}: {c.reason}
+                  </p>
+                ))}
+                <Button size="sm" onClick={() => saveSchedule(true)} disabled={savingSched}>
+                  Confirm Save &amp; Preserve Existing Bookings
+                </Button>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setSchedTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => saveSchedule(false)} disabled={savingSched}>
+                {savingSched ? "Saving..." : "Save Schedule & Skills"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent>

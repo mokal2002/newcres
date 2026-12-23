@@ -14,11 +14,15 @@ import {
   ExternalLink,
   ShieldCheck,
   Users,
+  Clock,
+  CalendarDays,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingsPanel } from "./bookings-panel";
 import { ServicesPanel } from "./services-panel";
 import { StaffPanel } from "./staff-panel";
+import { AvailabilityPanel } from "./availability-panel";
+import { ProviderCalendarPanel } from "./provider-calendar-panel";
 import { WalletPanel } from "./wallet-panel";
 import { MessagesPanel } from "./messages-panel";
 import { AdminPanel } from "./admin-panel";
@@ -93,10 +97,20 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
               </TabsTrigger>
             )}
             {user.role === "PROVIDER" && (
-              <TabsTrigger value="staff" className={triggerClass}>
-                <Users className="h-4 w-4 shrink-0" />
-                <span>Staff Management</span>
-              </TabsTrigger>
+              <>
+                <TabsTrigger value="calendar" className={triggerClass}>
+                  <CalendarDays className="h-4 w-4 shrink-0" />
+                  <span>Scheduling Calendar</span>
+                </TabsTrigger>
+                <TabsTrigger value="availability" className={triggerClass}>
+                  <Clock className="h-4 w-4 shrink-0" />
+                  <span>Availability &amp; Hours</span>
+                </TabsTrigger>
+                <TabsTrigger value="staff" className={triggerClass}>
+                  <Users className="h-4 w-4 shrink-0" />
+                  <span>Staff Management</span>
+                </TabsTrigger>
+              </>
             )}
             {(user.role === "PROVIDER" || isAdmin) && (
               <TabsTrigger value="wallet" className={triggerClass}>
@@ -173,9 +187,17 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
           )}
 
           {user.role === "PROVIDER" && (
-            <TabsContent value="staff" className="mt-0">
-              <StaffPanel />
-            </TabsContent>
+            <>
+              <TabsContent value="calendar" className="mt-0">
+                <ProviderCalendarPanel />
+              </TabsContent>
+              <TabsContent value="availability" className="mt-0">
+                <AvailabilityPanel />
+              </TabsContent>
+              <TabsContent value="staff" className="mt-0">
+                <StaffPanel />
+              </TabsContent>
+            </>
           )}
 
           {(user.role === "PROVIDER" || isAdmin) && (

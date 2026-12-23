@@ -81,13 +81,39 @@ export function intervalsOverlap(
   return aStart.getTime() < bEnd.getTime() + bufMs && aEnd.getTime() + bufMs > bStart.getTime();
 }
 
+export interface WorkingInterval {
+  start: string;
+  end: string;
+}
+
 export interface WorkingHoursDay {
   enabled?: boolean;
   start?: string;
   end?: string;
+  intervals?: WorkingInterval[];
 }
 
-const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+
+export const STANDARD_TIME_SLOTS = [
+  "09:00 AM",
+  "10:30 AM",
+  "12:00 PM",
+  "02:00 PM",
+  "03:30 PM",
+  "05:00 PM",
+] as const;
+
+export function getIntervalsForDay(dayCfg: WorkingHoursDay | undefined): WorkingInterval[] {
+  if (!dayCfg || dayCfg.enabled === false) return [];
+  if (Array.isArray(dayCfg.intervals) && dayCfg.intervals.length > 0) {
+    return dayCfg.intervals.filter((iv) => iv && iv.start && iv.end);
+  }
+  if (dayCfg.start && dayCfg.end) {
+    return [{ start: dayCfg.start, end: dayCfg.end }];
+  }
+  return [];
+}
 
 function checkWorkingHoursForWindow(
   hoursMap: unknown,
@@ -105,14 +131,22 @@ function checkWorkingHoursForWindow(
   if (dayCfg.enabled === false) {
     return `${label} is closed on ${dayKey.toUpperCase()}.`;
   }
-  const openMin = parseTimeSlotMinutes(dayCfg.start);
-  const closeMin = parseTimeSlotMinutes(dayCfg.end);
-  if (openMin === null || closeMin === null) return null;
+  const intervals = getIntervalsForDay(dayCfg);
+  if (intervals.length === 0) return null;
 
   const startMin = startAt.getHours() * 60 + startAt.getMinutes();
   const endMin = endAt.getHours() * 60 + endAt.getMinutes();
-  if (startMin < openMin || endMin > closeMin) {
-    return `${label} working hours on ${dayKey.toUpperCase()} are ${dayCfg.start} - ${dayCfg.end}.`;
+
+  const fitsInterval = intervals.some((iv) => {
+    const openMin = parseTimeSlotMinutes(iv.start);
+    const closeMin = parseTimeSlotMinutes(iv.end);
+    if (openMin === null || closeMin === null) return false;
+    return startMin >= openMin && endMin <= closeMin;
+  });
+
+  if (!fitsInterval) {
+    const formatted = intervals.map((iv) => `${iv.start} - ${iv.end}`).join(", ");
+    return `${label} working hours on ${dayKey.toUpperCase()} are ${formatted}.`;
   }
   return null;
 }
@@ -203,6 +237,28 @@ export function validateSchedulingRules(params: {
   }
 
   return { ok: true };
+}
+
+export function expandHolidayDates(
+  entries: { startDate: string; endDate?: string; description?: string }[]
+): string[] {
+  const set = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.startDate) continue;
+    const start = new Date(`${entry.startDate}T00:00:00`);
+    const end = entry.endDate ? new Date(`${entry.endDate}T00:00:00`) : start;
+    if (Number.isNaN(start.getTime())) continue;
+    const limit = Number.isNaN(end.getTime()) || end < start ? start : end;
+    const cur = new Date(start);
+    for (let i = 0; i < 366 && cur <= limit; i++) {
+      const y = cur.getFullYear();
+      const m = String(cur.getMonth() + 1).padStart(2, "0");
+      const d = String(cur.getDate()).padStart(2, "0");
+      set.add(`${y}-${m}-${d}`);
+      cur.setDate(cur.getDate() + 1);
+    }
+  }
+  return Array.from(set).sort();
 }
 
 export function calculateBookingPricing(params: {

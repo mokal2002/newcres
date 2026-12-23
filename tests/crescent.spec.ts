@@ -152,6 +152,17 @@ test.describe("Crescent Full Interactive Workflows", () => {
 
     await page.getByRole("tab", { name: "Wallet & Payouts" }).click();
     await expect(page.getByText("Payout History")).toBeVisible();
+
+    await page.getByRole("tab", { name: "Scheduling Calendar" }).click();
+    await expect(page.getByText("Scheduling Calendar").nth(1)).toBeVisible();
+    await page.screenshot({ path: `${SHOT_DIR}/provider-calendar.png` });
+
+    await page.getByRole("tab", { name: "Availability & Hours" }).click();
+    await expect(page.getByText("Weekly Working Hours")).toBeVisible();
+    await page.screenshot({ path: `${SHOT_DIR}/provider-availability.png` });
+
+    await page.getByRole("tab", { name: "Staff Management" }).click();
+    await expect(page.getByRole("button", { name: /Schedule & Skills/i }).first()).toBeVisible();
   });
 
   test("Admin workflow: login, metrics, commission setting persistence", async ({ page }) => {

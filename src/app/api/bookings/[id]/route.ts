@@ -61,7 +61,14 @@ export async function PATCH(
       user.role === "STAFF"
         ? await prisma.staffMember.findFirst({
             where: { userId: user.id, providerId: booking.providerId, isActive: true },
-            select: { id: true, providerId: true, name: true },
+            select: {
+              id: true,
+              providerId: true,
+              name: true,
+              workingHours: true,
+              leaveDates: true,
+              serviceIds: true,
+            },
           })
         : null;
     const isAssignedStaff = Boolean(myStaff && booking.staffId && booking.staffId === myStaff.id);
@@ -244,6 +251,29 @@ export async function PATCH(
       nextStartDate = win.startAt;
       nextEndDate = win.endAt;
       nextTimeSlot = parsed.data.timeSlot!;
+    }
+
+    if (staffAction === "ACCEPT" && myStaff) {
+      const acceptWin = getExistingBookingWindow(
+        { startDate: nextStartDate, endDate: nextEndDate, timeSlot: nextTimeSlot },
+        booking.service.durationMinutes || 60
+      );
+      const acceptDateKey = `${acceptWin.startAt.getFullYear()}-${String(acceptWin.startAt.getMonth() + 1).padStart(2, "0")}-${String(acceptWin.startAt.getDate()).padStart(2, "0")}`;
+      if ((myStaff.leaveDates ?? []).includes(acceptDateKey)) {
+        return NextResponse.json(
+          { error: "You are marked on leave on this booking date." },
+          { status: 409 }
+        );
+      }
+      if (
+        (myStaff.serviceIds ?? []).length > 0 &&
+        !myStaff.serviceIds.includes(booking.service.id)
+      ) {
+        return NextResponse.json(
+          { error: "You are not assigned to perform this service." },
+          { status: 403 }
+        );
+      }
     }
 
     if (validatedStaff && !isReschedule) {

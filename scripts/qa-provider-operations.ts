@@ -168,7 +168,7 @@ async function main() {
   const deactRes = await fetch(`${BASE}/api/staff`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
-    body: JSON.stringify({ id: staffMember.id, isActive: false }),
+    body: JSON.stringify({ id: staffMember.id, isActive: false, confirmConflicts: true }),
   });
   assert.equal(deactRes.status, 200);
 

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, Zap, Loader2 } from "lucide-react";
+import { Calendar, Clock, Zap, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,8 +52,55 @@ export function BookingWidget({
   const [notes, setNotes] = useState("");
   const [bookedHours, setBookedHours] = useState(() => Math.max(1, Math.round(durationMinutes / 60)));
   const [loading, setLoading] = useState(false);
+  const [availLoading, setAvailLoading] = useState(false);
+  const [isHoliday, setIsHoliday] = useState(false);
+  const [slotStates, setSlotStates] = useState<{ timeSlot: string; available: boolean; reason?: string }[]>(
+    () => TIME_SLOTS.map((s) => ({ timeSlot: s, available: true }))
+  );
+  const [eligibleStaff, setEligibleStaff] = useState<{ id: string; name: string; role: string | null; onLeave: boolean }[]>(
+    () => staffMembers.map((s) => ({ ...s, onLeave: false }))
+  );
 
+  const effectiveDuration = priceType === "HOURLY" ? bookedHours * 60 : durationMinutes;
   const displayTotal = priceType === "HOURLY" ? price * bookedHours : price;
+
+  useEffect(() => {
+    let active = true;
+    const t = setTimeout(() => {
+      setAvailLoading(true);
+      const sp = new URLSearchParams({
+        date,
+        durationMinutes: String(effectiveDuration),
+      });
+      if (staffId) sp.set("staffId", staffId);
+      fetch(`/api/services/${serviceId}/availability?${sp.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!active || !d) return;
+          setIsHoliday(Boolean(d.isHoliday));
+          if (Array.isArray(d.slots)) {
+            setSlotStates(d.slots);
+            const firstAvailable = d.slots.find((s: { available: boolean }) => s.available);
+            const currentStillValid = d.slots.some(
+              (s: { timeSlot: string; available: boolean }) => s.timeSlot === timeSlot && s.available
+            );
+            if (!currentStillValid && firstAvailable) {
+              setTimeSlot(firstAvailable.timeSlot);
+            }
+          }
+          if (Array.isArray(d.eligibleStaff)) {
+            setEligibleStaff(d.eligibleStaff);
+          }
+        })
+        .finally(() => {
+          if (active) setAvailLoading(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [serviceId, date, effectiveDuration, staffId]);
 
   const trimmedPin = servicePinCode.trim();
   const pinOutOfArea =
@@ -155,20 +202,36 @@ export function BookingWidget({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Select Time Slot</Label>
+            <div className="flex items-center justify-between">
+              <Label>Select Time Slot</Label>
+              {availLoading && <span className="text-[11px] text-muted-foreground">Checking availability...</span>}
+            </div>
+            {isHoliday && (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>Provider is on holiday on {date}. Please select another date.</span>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
-              {TIME_SLOTS.map((slot) => (
+              {slotStates.map((s) => (
                 <button
-                  key={slot}
+                  key={s.timeSlot}
                   type="button"
-                  onClick={() => setTimeSlot(slot)}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                    timeSlot === slot
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "hover:bg-muted"
+                  disabled={!s.available}
+                  title={s.reason || ""}
+                  onClick={() => setTimeSlot(s.timeSlot)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors text-left ${
+                    !s.available
+                      ? "opacity-45 cursor-not-allowed bg-muted/50 line-through"
+                      : timeSlot === s.timeSlot
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "hover:bg-muted"
                   }`}
                 >
-                  {slot}
+                  <div>{s.timeSlot}</div>
+                  {!s.available && s.reason && (
+                    <div className="text-[10px] no-underline truncate text-muted-foreground">{s.reason}</div>
+                  )}
                 </button>
               ))}
             </div>
@@ -192,7 +255,7 @@ export function BookingWidget({
             </div>
           )}
 
-          {staffMembers.length > 0 && (
+          {eligibleStaff.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor="staff-select">Preferred Staff (Optional)</Label>
               <select
@@ -202,9 +265,9 @@ export function BookingWidget({
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
               >
                 <option value="">Any available professional</option>
-                {staffMembers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} {s.role ? `(${s.role})` : ""}
+                {eligibleStaff.map((s) => (
+                  <option key={s.id} value={s.id} disabled={s.onLeave}>
+                    {s.name} {s.role ? `(${s.role})` : ""} {s.onLeave ? "— On Leave" : ""}
                   </option>
                 ))}
               </select>
