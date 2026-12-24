@@ -134,15 +134,19 @@ async function main() {
     ];
 
     for (const s of samples) {
-      const up = await uploadBlob(cust1.cookie, s.bytes, s.name, s.mime, "verifications");
+      const up = await uploadBlob(provA.cookie, s.bytes, s.name, s.mime, "verifications");
       assert.equal(up.status, 201, `Valid ${s.mime} upload failed`);
       const upJson = await up.json();
       assert.ok(upJson.file.url.startsWith("/api/uploads/verifications/"));
       assert.ok(upJson.file.filename.endsWith(s.ext));
       assert.ok(!upJson.file.filename.includes("client-name"), "Client filename must never be reused");
       createdFiles.push(path.join(process.cwd(), "storage", "uploads", "verifications", upJson.file.filename));
+      createdFiles.push(path.join(process.cwd(), "storage", "uploads", "verifications", `${upJson.file.filename}.meta.json`));
 
-      const getRes = await fetch(`${BASE}${upJson.file.url}`);
+      const unauthGet = await fetch(`${BASE}${upJson.file.url}`);
+      assert.equal(unauthGet.status, 401, "Private verification document must require auth");
+
+      const getRes = await fetch(`${BASE}${upJson.file.url}`, { headers: { Cookie: provA.cookie } });
       assert.equal(getRes.status, 200);
       assert.equal(getRes.headers.get("x-content-type-options"), "nosniff");
       assert.equal(getRes.headers.get("content-type"), s.mime);
