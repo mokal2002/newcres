@@ -148,6 +148,7 @@ model User {
   @@index([role, createdAt])
   @@index([createdAt])
   @@index([walletBalance])
+  @@index([resetToken])
 }
 
 model Session {

@@ -126,10 +126,11 @@ async function main() {
 
   // 7. Password reset revokes all existing sessions & restores QA_PASS
   const cust1e = await login("qa-customer-1@crescent.local", tempPass);
-  const resetToken = crypto.randomBytes(24).toString("hex");
+  const resetToken = crypto.randomBytes(32).toString("hex");
+  const resetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
   await prisma.user.update({
     where: { id: cust1e.user.id },
-    data: { resetToken, resetTokenExpiry: new Date(Date.now() + 3600_000) },
+    data: { resetToken: resetTokenHash, resetTokenExpiry: new Date(Date.now() + 3600_000) },
   });
   const resetRes = await fetch(`${BASE}/api/auth/forgot-password`, {
     method: "PUT",

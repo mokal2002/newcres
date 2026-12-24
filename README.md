@@ -47,9 +47,9 @@ Modern full-stack service marketplace built with **Next.js 16 (App Router)**, **
    - `NEXT_PUBLIC_APP_URL` — `http://localhost:3000`
    - `PAYMENT_GATEWAY` — `sandbox` (for local testing), `stripe`, or `razorpay`
 
-4. **Start PostgreSQL via Docker:**
+4. **Start PostgreSQL via Docker (local dev override exposes port `5433`):**
    ```bash
-   docker compose up -d postgres
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
    ```
 
 5. **Apply committed Prisma migrations, generate client, and optionally seed local QA data:**

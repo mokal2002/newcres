@@ -10,6 +10,8 @@ export const ALLOWED_UPLOAD_FOLDERS = new Set([
   "general",
 ]);
 
+export const PRIVATE_UPLOAD_FOLDERS = new Set(["verifications"]);
+
 export interface DetectedFileType {
   mimeType: string;
   ext: string;
@@ -82,7 +84,11 @@ export function getUploadRootDir(): string {
   return path.join(process.cwd(), "storage", "uploads");
 }
 
-export async function saveUploadedFile(file: File, folder = "general"): Promise<StoredFile> {
+export async function saveUploadedFile(
+  file: File,
+  folder = "general",
+  ownerId?: string
+): Promise<StoredFile> {
   const maxMb = Number(process.env.UPLOAD_MAX_SIZE_MB || "5");
   const maxBytes = maxMb * 1024 * 1024;
 
@@ -126,7 +132,16 @@ export async function saveUploadedFile(file: File, folder = "general"): Promise<
   const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${detected.ext}`;
   const uploadDir = path.join(getUploadRootDir(), trimmedFolder);
   await mkdir(uploadDir, { recursive: true });
-  await writeFile(path.join(uploadDir, filename), buffer);
+  const targetPath = path.join(uploadDir, filename);
+  await writeFile(targetPath, buffer);
+
+  if (PRIVATE_UPLOAD_FOLDERS.has(trimmedFolder) && ownerId) {
+    await writeFile(
+      `${targetPath}.meta.json`,
+      JSON.stringify({ ownerId, createdAt: new Date().toISOString() }),
+      "utf8"
+    );
+  }
 
   return {
     url: `/api/uploads/${trimmedFolder}/${filename}`,

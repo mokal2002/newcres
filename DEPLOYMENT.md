@@ -2,9 +2,11 @@
 
 ## 1. Production Environment Variables
 Copy `.env.example` to `.env` and configure:
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (required by `docker-compose.yml`)
 - `DATABASE_URL`: PostgreSQL connection string (`postgresql://USER:PASSWORD@HOST:5432/DB?schema=public`)
 - `AUTH_SECRET`: Cryptographically random 32+ character string (`openssl rand -base64 48`)
 - `NEXT_PUBLIC_APP_URL`: Public HTTPS origin (e.g., `https://crescent.yourdomain.com`)
+- `TRUST_PROXY_HEADERS`: Set `"true"` only behind a reverse proxy that strips/overwrites client `X-Forwarded-For` headers
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
 
@@ -54,8 +56,9 @@ server {
 Configure `SMTP_HOST`, `SMTP_PORT` (`587` STARTTLS or `465` SSL), `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM`. All transactional emails (welcome, password reset, booking confirmation/updates, payment confirmation, payouts, contact inquiries, and newsletter) use `src/lib/email.ts`.
 
 ## 6. Database Backup & Recovery
-- **Create Backup**: `.\scripts\backup-db.ps1` (writes timestamped SQL dump to `backups/`)
-- **Restore Backup**: `.\scripts\restore-db.ps1 -BackupFile backups\crescent-YYYYMMDD-HHMMSS.sql`
+- **Create Backup:** `.\scripts\backup-db.ps1` (or `./scripts/backup-db.sh` on Linux/macOS)
+- **Restore Backup (requires explicit target & confirmation):** `.\scripts\restore-db.ps1 -BackupFile backups\truelysell-YYYYMMDD-HHMMSS.sql -TargetDb <db> -DbUser <user>` (or `./scripts/restore-db.sh --file ... --target-db <db> --db-user <user>`)
+- See `docs/CRESCENT_BACKUP_RESTORE_SAFETY.md` and `docs/CRESCENT_DOCKER_STORAGE_AND_HEALTH.md` (including `uploads_data` volume backup).
 
 ## 7. Rollback Procedure
 1. Stop the app and worker containers: `docker compose stop app worker`

@@ -13,49 +13,83 @@ const forgotSchema = z.object({
   email: z.string().email(),
 });
 
+function hashResetToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+function getResetTtlMs(): number {
+  const mins = Number(process.env.RESET_TOKEN_TTL_MINUTES || "30");
+  const safeMins = Number.isFinite(mins) && mins >= 5 && mins <= 120 ? mins : 30;
+  return safeMins * 60 * 1000;
+}
+
 export async function POST(request: Request) {
+  const requestId = getRequestId(request);
+  const log = createLogger("api.auth.forgot-password", { requestId });
+
   try {
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`forgot:${ip}`, 5, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    const ipLimit = checkRateLimit(`forgot:ip:${ip}`, 5, 60_000);
+    if (!ipLimit.allowed) {
+      return attachRequestId(
+        NextResponse.json({ error: "Too many requests" }, { status: 429 }),
+        requestId
+      );
     }
 
     const body = await request.json();
     const parsed = forgotSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Valid email is required" }, { status: 400 });
+      return attachRequestId(
+        NextResponse.json({ error: "Valid email is required" }, { status: 400 }),
+        requestId
+      );
     }
 
     const email = parsed.data.email.toLowerCase().trim();
-    const user = await prisma.user.findUnique({ where: { email } });
+    const emailLimit = checkRateLimit(`forgot:email:${email}`, 3, 15 * 60_000);
+    if (!emailLimit.allowed) {
+      // Return identical generic response to prevent account enumeration while throttling
+      return attachRequestId(
+        NextResponse.json({
+          message: "If an account exists for that email, a password reset link has been sent.",
+        }),
+        requestId
+      );
+    }
 
-    if (user) {
-      const resetToken = crypto.randomBytes(24).toString("hex");
-      const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, isActive: true },
+    });
+
+    if (user && user.isActive) {
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = hashResetToken(rawToken);
+      const resetTokenExpiry = new Date(Date.now() + getResetTtlMs());
       await prisma.user.update({
         where: { id: user.id },
-        data: { resetToken, resetTokenExpiry },
+        data: { resetToken: tokenHash, resetTokenExpiry },
       });
-      const resetUrl = `${env.APP_URL}/reset-password?token=${resetToken}`;
+      const resetUrl = `${env.APP_URL}/reset-password?token=${rawToken}`;
       void sendEmail({
         to: email,
         subject: "Reset your Crescent password",
         title: "Password Reset Request",
-        bodyHtml: `<p>Click the button below to reset your Crescent account password. This link expires in 1 hour.</p>`,
+        bodyHtml: `<p>Click the button below to reset your Crescent account password. This link expires shortly and can only be used once.</p>`,
         cta: { label: "Reset Password", url: resetUrl },
       }).catch(() => {});
+      log.info({ event: "password_reset_requested", userId: user.id }, "Password reset token issued");
     }
 
-    return NextResponse.json({
-      message: "If an account exists for that email, a password reset link has been sent.",
-    });
-  } catch (error) {
-    const requestId = getRequestId(request);
-    createLogger("api.auth.forgot-password", { requestId }).error(
-      { err: error },
-      "Forgot password error"
+    return attachRequestId(
+      NextResponse.json({
+        message: "If an account exists for that email, a password reset link has been sent.",
+      }),
+      requestId
     );
+  } catch (error) {
+    log.error({ err: error }, "Forgot password error");
     void captureException(error, { component: "api.auth.forgot-password", requestId });
     return attachRequestId(
       NextResponse.json({ error: "Request failed" }, { status: 500 }),
@@ -65,44 +99,84 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const requestId = getRequestId(request);
+  const log = createLogger("api.auth.forgot-password", { requestId });
+
   try {
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`reset:ip:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return attachRequestId(
+        NextResponse.json({ error: "Too many password reset attempts. Please wait a minute." }, { status: 429 }),
+        requestId
+      );
+    }
+
     const body = await request.json();
     const schema = z.object({
-      token: z.string().min(10),
-      password: z.string().min(8),
+      token: z.string().min(10).max(256),
+      password: z.string().min(8).max(128),
     });
     const parsed = schema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid token or password" }, { status: 400 });
+      return attachRequestId(
+        NextResponse.json({ error: "Invalid token or password" }, { status: 400 }),
+        requestId
+      );
     }
 
+    const now = new Date();
+    const tokenHash = hashResetToken(parsed.data.token.trim());
     const user = await prisma.user.findFirst({
       where: {
-        resetToken: parsed.data.token,
-        resetTokenExpiry: { gt: new Date() },
+        resetToken: tokenHash,
+        resetTokenExpiry: { gt: now },
+        isActive: true,
       },
+      select: { id: true },
     });
 
     if (!user) {
-      return NextResponse.json(
-        { error: "Reset link is invalid or has expired." },
-        { status: 400 }
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Reset link is invalid or has expired." },
+          { status: 400 }
+        ),
+        requestId
       );
     }
 
     const passwordHash = await hashPassword(parsed.data.password);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash,
-        resetToken: null,
-        resetTokenExpiry: null,
-      },
+
+    // Atomic one-time token consumption prevents concurrent replay
+    const consumed = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          resetToken: tokenHash,
+          resetTokenExpiry: { gt: now },
+        },
+        data: {
+          passwordHash,
+          resetToken: null,
+          resetTokenExpiry: null,
+        },
+      });
+      return updated.count;
     });
 
+    if (consumed !== 1) {
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Reset link has already been used or expired." },
+          { status: 400 }
+        ),
+        requestId
+      );
+    }
+
     const revoked = await revokeAllUserSessions(user.id, "PASSWORD_RESET");
-    const requestId = getRequestId(request);
-    createLogger("api.auth.forgot-password", { requestId }).info(
+    log.info(
       { event: "password_reset", userId: user.id, revokedSessions: revoked },
       "Password reset completed and sessions revoked"
     );
@@ -112,11 +186,7 @@ export async function PUT(request: Request) {
       requestId
     );
   } catch (error) {
-    const requestId = getRequestId(request);
-    createLogger("api.auth.forgot-password", { requestId }).error(
-      { err: error },
-      "Reset password error"
-    );
+    log.error({ err: error }, "Reset password error");
     void captureException(error, { component: "api.auth.forgot-password", requestId });
     return attachRequestId(
       NextResponse.json({ error: "Reset failed" }, { status: 500 }),

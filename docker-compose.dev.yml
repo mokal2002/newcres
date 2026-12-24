@@ -1,0 +1,6 @@
+# Local development override: exposes PostgreSQL on localhost:5433 for local tooling
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+services:
+  postgres:
+    ports:
+      - "5433:5432"

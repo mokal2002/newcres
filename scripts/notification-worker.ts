@@ -1,9 +1,11 @@
+import { writeFile } from "node:fs/promises";
 import { prisma } from "../src/lib/prisma";
 import { processOutboxBatch } from "../src/lib/notifications-outbox";
 import { createLogger } from "../src/lib/logger";
 
 const POLL_INTERVAL_MS = Number(process.env.OUTBOX_POLL_INTERVAL_MS || "5000");
 const BATCH_SIZE = Number(process.env.OUTBOX_BATCH_SIZE || "25");
+const HEARTBEAT_FILE = process.env.WORKER_HEARTBEAT_FILE || "/tmp/crescent-worker-heartbeat";
 const runOnce = process.argv.includes("--once");
 const workerLog = createLogger("notification-worker");
 
@@ -36,6 +38,9 @@ async function main() {
   while (!shuttingDown) {
     try {
       const res = await processOutboxBatch({ batchSize: BATCH_SIZE });
+      if (!runOnce) {
+        await writeFile(HEARTBEAT_FILE, new Date().toISOString(), "utf8").catch(() => {});
+      }
       if (res.claimed > 0 || res.recovered > 0) {
         workerLog.info(
           {

@@ -98,6 +98,17 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health >/dev/null && break; sleep 1; done
           npx tsx scripts/qa-session-security.ts
 
+      - name: "Backend QA Batch 0b: Production Security Hardening"
+        id: qa_batch_0b
+        run: |
+          set -euo pipefail
+          rm -f .next/dev/lock
+          nohup ./node_modules/.bin/next dev --port 3000 > /tmp/crescent-b0b.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true; pkill -f "next-server" 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true; for j in $(seq 1 20); do ! curl -sf http://localhost:3000/api/health >/dev/null 2>&1 && break; sleep 0.5; done; rm -f .next/dev/lock' EXIT
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health >/dev/null && break; sleep 1; done
+          npx tsx scripts/qa-production-security.ts
+
       - name: "Backend QA Batch 1: Notification Outbox, Worker & Phase A"
         id: qa_batch_1
         run: |
