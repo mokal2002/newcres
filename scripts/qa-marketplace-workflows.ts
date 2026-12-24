@@ -63,7 +63,14 @@ async function main() {
   pass("Marketplace discovery filters (/services + /api/services) return 200 with matching results");
 
   // 2. Concurrent slot collision test
-  const slotDate = new Date(Date.now() + (35 + Math.floor(Math.random() * 15)) * 86_400_000).toISOString().slice(0, 10);
+  const pickWeekday = (minDays: number, span: number) => {
+    let d = new Date(Date.now() + (minDays + Math.floor(Math.random() * span)) * 86_400_000);
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
+      d = new Date(d.getTime() + 86_400_000);
+    }
+    return d.toISOString().slice(0, 10);
+  };
+  const slotDate = pickWeekday(35, 15);
   const slotTime = "10:00 AM";
   const [bA, bB] = await Promise.all([
     fetch(`${BASE}/api/bookings`, {
@@ -134,7 +141,7 @@ async function main() {
   pass("Booking transition guards (409 on unpaid PAID/IN_PROGRESS/COMPLETED) and RBAC (403) enforced");
 
   // 4. Reschedule booking
-  const newDate = new Date(Date.now() + (55 + Math.floor(Math.random() * 20)) * 86_400_000).toISOString().slice(0, 10);
+  const newDate = pickWeekday(55, 20);
   const reschedRes = await fetch(`${BASE}/api/bookings/${bookingId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Cookie: winnerCookie },

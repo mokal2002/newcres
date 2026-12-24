@@ -368,7 +368,11 @@ async function main() {
   // 8. Complete 7-step E2E lifecycle: Book -> Pay -> Provider sees -> Commission -> Refund -> Admin sees history
   const prov = await login("qa-provider-a@crescent.local");
   const adm = await login("qa-admin@crescent.local");
-  const e2eSlotDate = new Date(Date.now() + (60 + Math.floor(Math.random() * 20)) * 86_400_000).toISOString().slice(0, 10);
+  let e2eD = new Date(Date.now() + (60 + Math.floor(Math.random() * 20)) * 86_400_000);
+  while (e2eD.getUTCDay() === 0 || e2eD.getUTCDay() === 6) {
+    e2eD = new Date(e2eD.getTime() + 86_400_000);
+  }
+  const e2eSlotDate = e2eD.toISOString().slice(0, 10);
   const e2eBook = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },

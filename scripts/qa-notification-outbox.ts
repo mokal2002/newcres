@@ -90,7 +90,11 @@ async function main() {
     pass("Transaction rollback atomically discards both business record and outbox event");
 
     // 2. End-to-end API booking creates durable outbox SENT + Notification
-    const futureDate = new Date(Date.now() + (82 + Math.floor(Math.random() * 5)) * 86_400_000).toISOString().slice(0, 10);
+    let fd = new Date(Date.now() + (82 + Math.floor(Math.random() * 5)) * 86_400_000);
+    while (fd.getUTCDay() === 0 || fd.getUTCDay() === 6) {
+      fd = new Date(fd.getTime() + 86_400_000);
+    }
+    const futureDate = fd.toISOString().slice(0, 10);
     const bRes = await fetch(`${BASE}/api/bookings`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
