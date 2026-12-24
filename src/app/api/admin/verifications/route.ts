@@ -2,28 +2,39 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { buildPaginationMeta, PaginationError, parsePaginationParams } from "@/lib/pagination";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireAdmin();
-    const requests = await prisma.verificationRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            businessName: true,
-            isVerifiedProvider: true,
-            verificationDocUrl: true,
+    const { searchParams } = new URL(request.url);
+    const { page, pageSize, skip, take } = parsePaginationParams(searchParams, {
+      defaultPageSize: 20,
+      maxPageSize: 100,
+    });
+    const [requests, total] = await Promise.all([
+      prisma.verificationRequest.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              businessName: true,
+              isVerifiedProvider: true,
+              verificationDocUrl: true,
+            },
           },
         },
-      },
-    });
-    return NextResponse.json({ requests });
+      }),
+      prisma.verificationRequest.count(),
+    ]);
+    return NextResponse.json({ requests, ...buildPaginationMeta(page, pageSize, total) });
   } catch (err) {
-    if (err instanceof AuthError) {
+    if (err instanceof AuthError || err instanceof PaginationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to load verification requests" }, { status: 500 });

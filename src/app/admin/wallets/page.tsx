@@ -47,6 +47,8 @@ interface LedgerRow {
 export default function AdminWalletsPage() {
   const [users, setUsers] = useState<WalletUser[]>([]);
   const [ledgers, setLedgers] = useState<LedgerRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [roleTab, setRoleTab] = useState<"ALL" | "CUSTOMER" | "PROVIDER">("ALL");
   const [adjustUser, setAdjustUser] = useState<WalletUser | null>(null);
   const [type, setType] = useState<"CREDIT" | "DEBIT">("CREDIT");
@@ -54,12 +56,13 @@ export default function AdminWalletsPage() {
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  async function load() {
-    const res = await fetch("/api/admin/finance?view=wallets");
+  async function load(targetPage = page) {
+    const res = await fetch(`/api/admin/finance?view=wallets&page=${targetPage}`);
     if (res.ok) {
       const d = await res.json();
       setUsers(d.users || []);
       setLedgers(d.ledgers || []);
+      setTotalPages(d.totalPages || 1);
     }
   }
 
@@ -169,6 +172,37 @@ export default function AdminWalletsPage() {
                 ))}
               </TableBody>
             </Table>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-end gap-2 mt-4">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => {
+                    const next = Math.max(1, page - 1);
+                    setPage(next);
+                    void load(next);
+                  }}
+                >
+                  Previous
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  Page {page} of {totalPages}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages}
+                  onClick={() => {
+                    const next = Math.min(totalPages, page + 1);
+                    setPage(next);
+                    void load(next);
+                  }}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

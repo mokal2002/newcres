@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { buildPaginationMeta, PaginationError, parsePaginationParams } from "@/lib/pagination";
 import type { Prisma, ServiceStatus } from "@prisma/client";
 
 const createServiceSchema = z.object({
@@ -30,8 +31,10 @@ export async function GET(request: Request) {
     const status = searchParams.get("status")?.trim() || "";
     const categoryId = searchParams.get("categoryId")?.trim() || "";
     const featured = searchParams.get("featured");
-    const page = Math.max(1, Number(searchParams.get("page") || "1"));
-    const limit = 20;
+    const { page, pageSize, skip, take } = parsePaginationParams(searchParams, {
+      defaultPageSize: 20,
+      maxPageSize: 100,
+    });
 
     const where: Prisma.ServiceWhereInput = {};
     if (q) {
@@ -47,9 +50,9 @@ export async function GET(request: Request) {
     const [services, total, providers, categories] = await Promise.all([
       prisma.service.findMany({
         where,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
         include: {
           category: { select: { id: true, name: true, slug: true } },
           provider: { select: { id: true, name: true, businessName: true, email: true } },
@@ -61,23 +64,24 @@ export async function GET(request: Request) {
         where: { role: "PROVIDER", isActive: true },
         select: { id: true, name: true, businessName: true },
         orderBy: { name: "asc" },
+        take: 200,
       }),
       prisma.category.findMany({
         where: { isActive: true },
         select: { id: true, name: true, parentId: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        take: 200,
       }),
     ]);
 
     return NextResponse.json({
       services,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      ...buildPaginationMeta(page, pageSize, total),
       providers,
       categories,
     });
   } catch (err) {
-    if (err instanceof AuthError) {
+    if (err instanceof AuthError || err instanceof PaginationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to fetch services" }, { status: 500 });

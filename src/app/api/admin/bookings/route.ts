@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction, toCsv } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { buildPaginationMeta, PaginationError, parsePaginationParams } from "@/lib/pagination";
 import type { BookingStatus, PaymentStatus, Prisma } from "@prisma/client";
 
 export async function GET(request: Request) {
@@ -14,8 +15,10 @@ export async function GET(request: Request) {
     const dateFrom = searchParams.get("dateFrom") || "";
     const dateTo = searchParams.get("dateTo") || "";
     const exportType = searchParams.get("export");
-    const page = Math.max(1, Number(searchParams.get("page") || "1"));
-    const limit = 20;
+    const { page, pageSize, skip, take } = parsePaginationParams(searchParams, {
+      defaultPageSize: 20,
+      maxPageSize: 100,
+    });
 
     const where: Prisma.BookingWhereInput = {};
     if (q) {
@@ -70,9 +73,9 @@ export async function GET(request: Request) {
     const [bookings, total] = await Promise.all([
       prisma.booking.findMany({
         where,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
         include: {
           service: { select: { id: true, title: true, slug: true } },
           customer: { select: { id: true, name: true, email: true } },
@@ -93,11 +96,10 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       bookings,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      ...buildPaginationMeta(page, pageSize, total),
     });
   } catch (err) {
-    if (err instanceof AuthError) {
+    if (err instanceof AuthError || err instanceof PaginationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to load bookings" }, { status: 500 });

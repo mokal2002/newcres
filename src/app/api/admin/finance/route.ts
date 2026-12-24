@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireSuperAdmin, logAdminAction, toCsv } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { buildPaginationMeta, PaginationError, parsePaginationParams } from "@/lib/pagination";
 
 const walletAdjustSchema = z.object({
   userId: z.string().min(1),
@@ -17,6 +18,10 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const view = searchParams.get("view") || "transactions";
     const exportType = searchParams.get("export");
+    const { page, pageSize, skip, take } = parsePaginationParams(searchParams, {
+      defaultPageSize: 20,
+      maxPageSize: 100,
+    });
 
     if (view === "transactions" || view === "bank-transfers" || view === "cod") {
       const where =
@@ -26,25 +31,24 @@ export async function GET(request: Request) {
             ? { method: "CASH_ON_DELIVERY" }
             : {};
 
-      const payments = await prisma.payment.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        include: {
-          user: { select: { id: true, name: true, email: true } },
-          booking: {
-            select: {
-              id: true,
-              bookingNumber: true,
-              status: true,
-              paymentStatus: true,
-              service: { select: { title: true } },
+      if (exportType === "csv") {
+        const payments = await prisma.payment.findMany({
+          where,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 500,
+          include: {
+            user: { select: { id: true, name: true, email: true } },
+            booking: {
+              select: {
+                id: true,
+                bookingNumber: true,
+                status: true,
+                paymentStatus: true,
+                service: { select: { title: true } },
+              },
             },
           },
-        },
-      });
-
-      if (exportType === "csv") {
+        });
         const csv = toCsv(
           ["Payment ID", "Booking #", "User", "Method", "Amount", "Currency", "Status", "Date"],
           payments.map((p) => [
@@ -66,14 +70,37 @@ export async function GET(request: Request) {
         });
       }
 
-      return NextResponse.json({ payments });
+      const [payments, total] = await Promise.all([
+        prisma.payment.findMany({
+          where,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip,
+          take,
+          include: {
+            user: { select: { id: true, name: true, email: true } },
+            booking: {
+              select: {
+                id: true,
+                bookingNumber: true,
+                status: true,
+                paymentStatus: true,
+                service: { select: { title: true } },
+              },
+            },
+          },
+        }),
+        prisma.payment.count({ where }),
+      ]);
+
+      return NextResponse.json({ payments, ...buildPaginationMeta(page, pageSize, total) });
     }
 
     if (view === "wallets") {
-      const [users, ledgers] = await Promise.all([
+      const [users, totalUsers, ledgers] = await Promise.all([
         prisma.user.findMany({
-          orderBy: { walletBalance: "desc" },
-          take: 100,
+          orderBy: [{ walletBalance: "desc" }, { id: "desc" }],
+          skip,
+          take,
           select: {
             id: true,
             name: true,
@@ -83,31 +110,40 @@ export async function GET(request: Request) {
             walletBalance: true,
           },
         }),
+        prisma.user.count(),
         prisma.walletLedger.findMany({
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 50,
           include: {
             user: { select: { name: true, email: true, role: true } },
           },
         }),
       ]);
-      return NextResponse.json({ users, ledgers });
+      return NextResponse.json({
+        users,
+        ledgers,
+        ...buildPaginationMeta(page, pageSize, totalUsers),
+      });
     }
 
     if (view === "payouts") {
-      const payouts = await prisma.payout.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        include: {
-          provider: { select: { id: true, name: true, email: true, businessName: true } },
-        },
-      });
-      return NextResponse.json({ payouts });
+      const [payouts, total] = await Promise.all([
+        prisma.payout.findMany({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip,
+          take,
+          include: {
+            provider: { select: { id: true, name: true, email: true, businessName: true } },
+          },
+        }),
+        prisma.payout.count(),
+      ]);
+      return NextResponse.json({ payouts, ...buildPaginationMeta(page, pageSize, total) });
     }
 
     return NextResponse.json({ error: "Unknown finance view" }, { status: 400 });
   } catch (err) {
-    if (err instanceof AuthError) {
+    if (err instanceof AuthError || err instanceof PaginationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to load finance data" }, { status: 500 });

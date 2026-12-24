@@ -41,15 +41,18 @@ export function PaymentsView({
   allowVerify?: boolean;
 }) {
   const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
 
-  async function load() {
+  async function load(targetPage = page) {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/finance?view=${view}`);
+      const res = await fetch(`/api/admin/finance?view=${view}&page=${targetPage}`);
       if (res.ok) {
         const d = await res.json();
         setPayments(d.payments || []);
+        setTotalPages(d.totalPages || 1);
       }
     } finally {
       setLoading(false);
@@ -147,6 +150,37 @@ export function PaymentsView({
                   ))}
                 </TableBody>
               </Table>
+              {totalPages > 1 && (
+                <div className="flex items-center justify-end gap-2 mt-4">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page <= 1}
+                    onClick={() => {
+                      const next = Math.max(1, page - 1);
+                      setPage(next);
+                      void load(next);
+                    }}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Page {page} of {totalPages}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page >= totalPages}
+                    onClick={() => {
+                      const next = Math.min(totalPages, page + 1);
+                      setPage(next);
+                      void load(next);
+                    }}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

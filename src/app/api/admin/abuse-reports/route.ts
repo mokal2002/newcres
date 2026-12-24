@@ -2,19 +2,30 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { buildPaginationMeta, PaginationError, parsePaginationParams } from "@/lib/pagination";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireAdmin();
-    const reports = await prisma.abuseReport.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        reporter: { select: { name: true, email: true } },
-      },
+    const { searchParams } = new URL(request.url);
+    const { page, pageSize, skip, take } = parsePaginationParams(searchParams, {
+      defaultPageSize: 20,
+      maxPageSize: 100,
     });
-    return NextResponse.json({ reports });
+    const [reports, total] = await Promise.all([
+      prisma.abuseReport.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
+        include: {
+          reporter: { select: { name: true, email: true } },
+        },
+      }),
+      prisma.abuseReport.count(),
+    ]);
+    return NextResponse.json({ reports, ...buildPaginationMeta(page, pageSize, total) });
   } catch (err) {
-    if (err instanceof AuthError) {
+    if (err instanceof AuthError || err instanceof PaginationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to load abuse reports" }, { status: 500 });

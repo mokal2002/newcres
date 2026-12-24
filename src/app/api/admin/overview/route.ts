@@ -21,21 +21,14 @@ export async function GET(request: Request) {
     const dateFilter = since ? { createdAt: { gte: since } } : {};
 
     const [
-      totalUsers,
-      totalCustomers,
-      totalProviders,
-      activeProviders,
+      userGroups,
       pendingVerifications,
-      totalServices,
-      pendingServices,
-      totalBookings,
-      completedBookings,
-      cancelledBookings,
-      pendingBookings,
+      serviceGroups,
+      bookingGroups,
       newRegistrations,
       pendingPayoutsCount,
       pendingRefundsCount,
-      revenueAgg,
+      revenueByCurrency,
       feeAgg,
       recentUsers,
       recentServices,
@@ -46,23 +39,17 @@ export async function GET(request: Request) {
       pendingPayoutsList,
       categories,
       settings,
-      bookingsForSeries,
+      dailySeriesRows,
     ] = await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { role: "CUSTOMER" } }),
-      prisma.user.count({ where: { role: "PROVIDER" } }),
-      prisma.user.count({ where: { role: "PROVIDER", isActive: true } }),
+      prisma.user.groupBy({ by: ["role", "isActive"], _count: { _all: true } }),
       prisma.verificationRequest.count({ where: { status: "PENDING" } }),
-      prisma.service.count(),
-      prisma.service.count({ where: { status: "PENDING" } }),
-      prisma.booking.count({ where: dateFilter }),
-      prisma.booking.count({ where: { ...dateFilter, status: "COMPLETED" } }),
-      prisma.booking.count({ where: { ...dateFilter, status: "CANCELLED" } }),
-      prisma.booking.count({ where: { ...dateFilter, status: { in: ["PENDING", "PAY_TO_CONFIRM"] } } }),
+      prisma.service.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.booking.groupBy({ by: ["status"], where: dateFilter, _count: { _all: true } }),
       prisma.user.count({ where: dateFilter }),
       prisma.payout.count({ where: { status: "PENDING" } }),
       prisma.refundRequest.count({ where: { status: "PENDING" } }),
-      prisma.booking.aggregate({
+      prisma.booking.groupBy({
+        by: ["currency"],
         where: { ...dateFilter, paymentStatus: "PAID" },
         _sum: { totalPrice: true, providerEarnings: true },
       }),
@@ -157,23 +144,59 @@ export async function GET(request: Request) {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
       prisma.platformSetting.findMany(),
-      prisma.booking.findMany({
-        where: since ? { createdAt: { gte: since } } : undefined,
-        select: { createdAt: true, totalPrice: true, paymentStatus: true },
-        orderBy: { createdAt: "asc" },
-      }),
+      since
+        ? prisma.$queryRaw<{ date: string; bookings: bigint; revenue: string | number }[]>`
+            SELECT TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') AS date,
+                   COUNT(*)::bigint AS bookings,
+                   COALESCE(SUM(CASE WHEN "paymentStatus" = 'PAID' THEN "totalPrice" ELSE 0 END), 0) AS revenue
+            FROM "Booking"
+            WHERE "createdAt" >= ${since}
+            GROUP BY DATE_TRUNC('day', "createdAt")
+            ORDER BY DATE_TRUNC('day', "createdAt") ASC
+          `
+        : prisma.$queryRaw<{ date: string; bookings: bigint; revenue: string | number }[]>`
+            SELECT TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') AS date,
+                   COUNT(*)::bigint AS bookings,
+                   COALESCE(SUM(CASE WHEN "paymentStatus" = 'PAID' THEN "totalPrice" ELSE 0 END), 0) AS revenue
+            FROM "Booking"
+            GROUP BY DATE_TRUNC('day', "createdAt")
+            ORDER BY DATE_TRUNC('day', "createdAt") ASC
+          `,
     ]);
 
-    const dailyMap = new Map<string, { date: string; bookings: number; revenue: number }>();
-    for (const b of bookingsForSeries) {
-      const key = b.createdAt.toISOString().slice(0, 10);
-      const entry = dailyMap.get(key) || { date: key, bookings: 0, revenue: 0 };
-      entry.bookings += 1;
-      if (b.paymentStatus === "PAID") {
-        entry.revenue += Number(b.totalPrice);
+    let totalUsers = 0;
+    let totalCustomers = 0;
+    let totalProviders = 0;
+    let activeProviders = 0;
+    for (const g of userGroups) {
+      totalUsers += g._count._all;
+      if (g.role === "CUSTOMER") totalCustomers += g._count._all;
+      if (g.role === "PROVIDER") {
+        totalProviders += g._count._all;
+        if (g.isActive) activeProviders += g._count._all;
       }
-      dailyMap.set(key, entry);
     }
+
+    let totalServices = 0;
+    let pendingServices = 0;
+    for (const s of serviceGroups) {
+      totalServices += s._count._all;
+      if (s.status === "PENDING") pendingServices += s._count._all;
+    }
+
+    let totalBookings = 0;
+    let completedBookings = 0;
+    let cancelledBookings = 0;
+    let pendingBookings = 0;
+    for (const b of bookingGroups) {
+      totalBookings += b._count._all;
+      if (b.status === "COMPLETED") completedBookings += b._count._all;
+      if (b.status === "CANCELLED") cancelledBookings += b._count._all;
+      if (b.status === "PENDING" || b.status === "PAY_TO_CONFIRM") pendingBookings += b._count._all;
+    }
+
+    const grossRevenue = revenueByCurrency.reduce((acc, r) => acc + Number(r._sum.totalPrice ?? 0), 0);
+    const providerEarnings = revenueByCurrency.reduce((acc, r) => acc + Number(r._sum.providerEarnings ?? 0), 0);
 
     return NextResponse.json({
       metrics: {
@@ -191,9 +214,14 @@ export async function GET(request: Request) {
         newRegistrations,
         pendingPayouts: pendingPayoutsCount,
         pendingRefunds: pendingRefundsCount,
-        grossRevenue: Number(revenueAgg._sum.totalPrice ?? 0),
-        providerEarnings: Number(revenueAgg._sum.providerEarnings ?? 0),
+        grossRevenue,
+        providerEarnings,
         platformCommissions: Number(feeAgg._sum.feeAmount ?? 0),
+        revenueByCurrency: revenueByCurrency.map((r) => ({
+          currency: r.currency,
+          grossRevenue: Number(r._sum.totalPrice ?? 0),
+          providerEarnings: Number(r._sum.providerEarnings ?? 0),
+        })),
       },
       users: recentUsers,
       services: recentServices,
@@ -204,7 +232,13 @@ export async function GET(request: Request) {
         verifications: pendingVerificationsList,
         payouts: pendingPayoutsList,
       },
-      activitySeries: Array.from(dailyMap.values()).slice(-14),
+      activitySeries: dailySeriesRows
+        .map((r) => ({
+          date: r.date,
+          bookings: Number(r.bookings),
+          revenue: Number(r.revenue),
+        }))
+        .slice(-14),
       categories,
       settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
     });

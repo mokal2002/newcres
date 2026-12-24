@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireSuperAdmin, isAdminRole, logAdminAction } from "@/lib/admin";
 import { AuthError, revokeAllUserSessions } from "@/lib/auth";
 import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
+import { buildPaginationMeta, PaginationError, parsePaginationParams } from "@/lib/pagination";
 import type { Prisma, UserRole } from "@prisma/client";
 
 export async function GET(request: Request) {
@@ -12,8 +13,10 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q")?.trim() || "";
     const role = searchParams.get("role")?.trim() || "";
-    const page = Math.max(1, Number(searchParams.get("page") || "1"));
-    const limit = 25;
+    const { page, pageSize, skip, take } = parsePaginationParams(searchParams, {
+      defaultPageSize: 20,
+      maxPageSize: 100,
+    });
 
     const where: Prisma.UserWhereInput = {};
     if (role && ["CUSTOMER", "PROVIDER", "STAFF", "ADMIN", "SUPER_ADMIN"].includes(role)) {
@@ -30,9 +33,9 @@ export async function GET(request: Request) {
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
         select: {
           id: true,
           name: true,
@@ -59,11 +62,10 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       users,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      ...buildPaginationMeta(page, pageSize, total),
     });
   } catch (err) {
-    if (err instanceof AuthError) {
+    if (err instanceof AuthError || err instanceof PaginationError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to load users" }, { status: 500 });

@@ -144,6 +144,10 @@ model User {
   subscriptions        ProviderSubscription[]
   abuseReports         AbuseReport[]
   sessions             Session[]
+
+  @@index([role, createdAt])
+  @@index([createdAt])
+  @@index([walletBalance])
 }
 
 model Session {
@@ -249,6 +253,8 @@ model Service {
   @@index([categoryId])
   @@index([providerId])
   @@index([status])
+  @@index([status, createdAt])
+  @@index([createdAt])
   @@index([city])
 }
 
@@ -323,6 +329,9 @@ model Booking {
   @@index([staffId, startDate])
   @@index([providerId, createdAt])
   @@index([customerId, createdAt])
+  @@index([createdAt])
+  @@index([paymentStatus, createdAt])
+  @@index([status, createdAt])
 }
 
 model Payment {
@@ -352,6 +361,8 @@ model Payment {
   @@index([gatewayOrderId])
   @@index([bookingId])
   @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([method, createdAt])
 }
 
 model Commission {
@@ -370,6 +381,9 @@ model Commission {
   booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   payoutId    String?
   payout      Payout?  @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([providerId, createdAt])
 }
 
 model Payout {
@@ -553,6 +567,7 @@ model AuditLog {
 
   @@index([adminId])
   @@index([entityType, entityId])
+  @@index([entityType, createdAt])
   @@index([createdAt])
 }
 
@@ -582,6 +597,7 @@ model RefundRequest {
 
   @@index([bookingId])
   @@index([status])
+  @@index([status, createdAt])
   @@index([userId])
   @@index([createdAt])
 }
@@ -617,6 +633,8 @@ model VerificationRequest {
   createdAt    DateTime  @default(now())
 
   @@index([status])
+  @@index([status, createdAt])
+  @@index([createdAt])
   @@index([userId])
 }
 
@@ -632,6 +650,7 @@ model AccountDeletionRequest {
   createdAt   DateTime  @default(now())
 
   @@index([status])
+  @@index([createdAt])
 }
 
 model AbuseReport {

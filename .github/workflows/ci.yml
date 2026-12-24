@@ -145,6 +145,7 @@ jobs:
           trap 'kill $SERVER_PID 2>/dev/null || true; pkill -f "next-server" 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true; rm -f .next/dev/lock' EXIT
           for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health >/dev/null && break; sleep 1; done
           npx tsx scripts/qa-admin-superadmin.ts
+          npx tsx scripts/qa-admin-scalability.ts
           npx tsx scripts/qa-marketplace-workflows.ts
 
       - name: "Backend QA Batch 5: Product Features & Payment Audit"
