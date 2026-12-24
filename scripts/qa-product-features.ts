@@ -23,7 +23,7 @@ async function main() {
     console.log(`[PASS] ${m}`);
   };
 
-  const cust = await login("qa-customer-3@crescent.local");
+  let cust = await login("qa-customer-3@crescent.local");
   const prov = await login("qa-provider-b@crescent.local");
   const admin = await login("qa-admin@crescent.local");
 
@@ -40,12 +40,17 @@ async function main() {
     body: JSON.stringify({ currentPassword: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()), newPassword: "NewQaPass123!" }),
   });
   assert.equal(okPw.status, 200);
-  // Restore original password
-  await fetch(`${BASE}/api/auth/change-password`, {
+  // Password change revokes old session; re-login with new password to restore original password
+  const custReauth = await login("qa-customer-3@crescent.local", "NewQaPass123!");
+  assert.equal(custReauth.status, 200);
+  const restorePw = await fetch(`${BASE}/api/auth/change-password`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cust.cookie },
+    headers: { "Content-Type": "application/json", Cookie: custReauth.cookie },
     body: JSON.stringify({ currentPassword: "NewQaPass123!", newPassword: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
+  assert.equal(restorePw.status, 200);
+  cust = await login("qa-customer-3@crescent.local");
+  assert.equal(cust.status, 200);
   pass("Customer change-password rejects wrong password (400) and updates valid password (200)");
 
   // 2. Provider Verification Submission + RBAC
