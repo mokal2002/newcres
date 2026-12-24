@@ -89,6 +89,7 @@ jobs:
 
       - name: Run Backend QA & Notification Outbox Worker suites
         id: backend_qa
+        run: |
           set -euo pipefail
 
           start_server() {
