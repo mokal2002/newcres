@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, logAdminAction } from "@/lib/admin";
-import { AuthError } from "@/lib/auth";
+import { AuthError, revokeAllUserSessions } from "@/lib/auth";
 
 export async function GET() {
   try {
@@ -57,6 +57,10 @@ export async function PATCH(request: Request) {
       }
       return req;
     });
+
+    if (status === "COMPLETED" || status === "APPROVED") {
+      await revokeAllUserSessions(existing.userId, "ACCOUNT_DEACTIVATED");
+    }
 
     await logAdminAction({
       adminId: admin.id,

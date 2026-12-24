@@ -17,7 +17,8 @@ export async function GET() {
     });
     return NextResponse.json({ categories });
   } catch (error) {
-    console.error("GET /api/categories error:", error);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.categories").error({ err: error }, "GET /api/categories error");
     return NextResponse.json({ error: "Failed to fetch categories" }, { status: 500 });
   }
 }

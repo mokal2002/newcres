@@ -143,6 +143,24 @@ model User {
   deletionRequests     AccountDeletionRequest[]
   subscriptions        ProviderSubscription[]
   abuseReports         AbuseReport[]
+  sessions             Session[]
+}
+
+model Session {
+  id            String    @id @default(cuid())
+  userId        String
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  revokedReason String?
+  createdAt     DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  userAgent     String?
+  ipAddress     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([expiresAt])
 }
 
 model Category {

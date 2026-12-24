@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireSuperAdmin, isAdminRole, logAdminAction } from "@/lib/admin";
-import { AuthError } from "@/lib/auth";
+import { AuthError, revokeAllUserSessions } from "@/lib/auth";
+import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
 import type { Prisma, UserRole } from "@prisma/client";
 
 export async function GET(request: Request) {
@@ -120,6 +121,20 @@ export async function PATCH(request: Request) {
       },
     });
 
+    const requestId = getRequestId(request);
+    const log = createLogger("api.admin.users", { requestId });
+
+    if (updates.isActive === false) {
+      await revokeAllUserSessions(userId, "ACCOUNT_SUSPENDED");
+      log.info({ event: "account_suspended", userId, adminId: admin.id }, "User account suspended");
+    } else if (updates.role !== undefined && updates.role !== existing.role) {
+      await revokeAllUserSessions(userId, "ROLE_CHANGED");
+      log.info(
+        { event: "user_role_changed", userId, adminId: admin.id, previousRole: existing.role, newRole: updates.role },
+        "User role changed and sessions revoked"
+      );
+    }
+
     await logAdminAction({
       adminId: admin.id,
       action: "UPDATE_USER",
@@ -129,7 +144,7 @@ export async function PATCH(request: Request) {
       newValues: updates,
     });
 
-    return NextResponse.json({ user: updated });
+    return attachRequestId(NextResponse.json({ user: updated }), requestId);
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

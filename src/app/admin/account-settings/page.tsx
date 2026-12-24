@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { SessionsManagerCard } from "@/components/security/sessions-manager-card";
 
 export default function AdminAccountSettingsPage() {
   const [firstName, setFirstName] = useState("");
@@ -65,6 +66,9 @@ export default function AdminAccountSettingsPage() {
           </form>
         </CardContent>
       </Card>
+      <div className="max-w-2xl">
+        <SessionsManagerCard />
+      </div>
     </div>
   );
 }

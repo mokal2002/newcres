@@ -129,8 +129,9 @@ jobs:
 
           trap stop_server EXIT
 
-          echo "=== Batch 1: Notification Outbox, Worker & Phase A ==="
+          echo "=== Batch 1: Session Security, Notification Outbox, Worker & Phase A ==="
           start_server
+          npx tsx scripts/qa-session-security.ts
           npx tsx scripts/qa-notification-outbox.ts
           npx tsx scripts/notification-worker.ts --once
           npx tsx scripts/qa-phase-a.ts

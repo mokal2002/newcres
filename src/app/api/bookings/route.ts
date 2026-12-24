@@ -15,7 +15,12 @@ import {
 } from "@/lib/scheduling";
 import { dispatchOutboxBestEffort, enqueueOutboxEvents } from "@/lib/notifications-outbox";
 
+import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
+import { captureException } from "@/lib/error-monitoring";
+
 export async function GET(request: Request) {
+  const requestId = getRequestId(request);
+  const log = createLogger("api.bookings", { requestId });
   try {
     const user = await requireAuth();
     const { searchParams } = new URL(request.url);
@@ -163,14 +168,17 @@ export async function GET(request: Request) {
     return NextResponse.json({ bookings: sanitizedBookings });
   } catch (err) {
     if (err instanceof AuthError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+      return attachRequestId(NextResponse.json({ error: err.message }, { status: err.status }), requestId);
     }
-    console.error("GET /api/bookings error:", err);
-    return NextResponse.json({ error: "Failed to fetch bookings" }, { status: 500 });
+    log.error({ err }, "GET /api/bookings error");
+    void captureException(err, { component: "api.bookings", requestId });
+    return attachRequestId(NextResponse.json({ error: "Failed to fetch bookings" }, { status: 500 }), requestId);
   }
 }
 
 export async function POST(request: Request) {
+  const requestId = getRequestId(request);
+  const log = createLogger("api.bookings", { requestId });
   try {
     const user = await requireAuth();
     const rl = checkRateLimit(`booking:${user.id}`, 10, 60_000);
@@ -463,24 +471,35 @@ export async function POST(request: Request) {
       cta: { label: "Manage Bookings", url: `${env.APP_URL}/dashboard?tab=bookings` },
     }).catch(() => {});
 
-    return NextResponse.json({ booking }, { status: 201 });
+    log.info(
+      { event: "booking_created", bookingId: booking.id, serviceId: service.id, customerId: user.id, providerId: service.providerId },
+      "Booking created"
+    );
+    return attachRequestId(NextResponse.json({ booking }, { status: 201 }), requestId);
   } catch (err) {
     if (err instanceof AuthError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+      return attachRequestId(NextResponse.json({ error: err.message }, { status: err.status }), requestId);
     }
     if (err instanceof Error && err.message === "STAFF_CONFLICT") {
-      return NextResponse.json(
-        { error: "Selected staff member is already booked for an overlapping time." },
-        { status: 409 }
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Selected staff member is already booked for an overlapping time." },
+          { status: 409 }
+        ),
+        requestId
       );
     }
     if (err instanceof Error && err.message === "SLOT_CONFLICT") {
-      return NextResponse.json(
-        { error: "This time slot is already booked. Please choose another time." },
-        { status: 409 }
+      return attachRequestId(
+        NextResponse.json(
+          { error: "This time slot is already booked. Please choose another time." },
+          { status: 409 }
+        ),
+        requestId
       );
     }
-    console.error("POST /api/bookings error:", err);
-    return NextResponse.json({ error: "Failed to create booking" }, { status: 500 });
+    log.error({ err }, "POST /api/bookings error");
+    void captureException(err, { component: "api.bookings", requestId });
+    return attachRequestId(NextResponse.json({ error: "Failed to create booking" }, { status: 500 }), requestId);
   }
 }

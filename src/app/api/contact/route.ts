@@ -47,7 +47,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (error) {
-    console.error("POST /api/contact error:", error);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.contact").error({ err: error }, "POST /api/contact error");
     return NextResponse.json({ error: "Failed to submit inquiry" }, { status: 500 });
   }
 }

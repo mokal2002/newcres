@@ -60,7 +60,8 @@ export async function GET(
 
     return NextResponse.json({ service });
   } catch (error) {
-    console.error("GET /api/services/[id] error:", error);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.services.detail").error({ err: error }, "GET /api/services/[id] error");
     return NextResponse.json({ error: "Failed to load service" }, { status: 500 });
   }
 }
@@ -114,7 +115,8 @@ export async function PATCH(
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("PATCH /api/services/[id] error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.services.detail").error({ err }, "PATCH /api/services/[id] error");
     return NextResponse.json({ error: "Failed to update service" }, { status: 500 });
   }
 }

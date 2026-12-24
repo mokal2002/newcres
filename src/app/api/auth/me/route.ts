@@ -87,7 +87,8 @@ export async function PATCH(request: Request) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("Profile update error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.auth.me").error({ err }, "Profile update error");
     return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });
   }
 }

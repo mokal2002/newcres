@@ -146,7 +146,8 @@ export async function GET(
       },
     });
   } catch (err) {
-    console.error("GET /api/services/[id]/availability error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.services.availability").error({ err }, "GET /api/services/[id]/availability error");
     return NextResponse.json({ error: "Failed to check availability" }, { status: 500 });
   }
 }

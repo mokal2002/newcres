@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, revokeAllUserSessions } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
+import { captureException } from "@/lib/error-monitoring";
 
 const forgotSchema = z.object({
   email: z.string().email(),
@@ -49,8 +51,16 @@ export async function POST(request: Request) {
       message: "If an account exists for that email, a password reset link has been sent.",
     });
   } catch (error) {
-    console.error("Forgot password error:", error);
-    return NextResponse.json({ error: "Request failed" }, { status: 500 });
+    const requestId = getRequestId(request);
+    createLogger("api.auth.forgot-password", { requestId }).error(
+      { err: error },
+      "Forgot password error"
+    );
+    void captureException(error, { component: "api.auth.forgot-password", requestId });
+    return attachRequestId(
+      NextResponse.json({ error: "Request failed" }, { status: 500 }),
+      requestId
+    );
   }
 }
 
@@ -90,9 +100,27 @@ export async function PUT(request: Request) {
       },
     });
 
-    return NextResponse.json({ message: "Password updated successfully." });
+    const revoked = await revokeAllUserSessions(user.id, "PASSWORD_RESET");
+    const requestId = getRequestId(request);
+    createLogger("api.auth.forgot-password", { requestId }).info(
+      { event: "password_reset", userId: user.id, revokedSessions: revoked },
+      "Password reset completed and sessions revoked"
+    );
+
+    return attachRequestId(
+      NextResponse.json({ message: "Password updated successfully." }),
+      requestId
+    );
   } catch (error) {
-    console.error("Reset password error:", error);
-    return NextResponse.json({ error: "Reset failed" }, { status: 500 });
+    const requestId = getRequestId(request);
+    createLogger("api.auth.forgot-password", { requestId }).error(
+      { err: error },
+      "Reset password error"
+    );
+    void captureException(error, { component: "api.auth.forgot-password", requestId });
+    return attachRequestId(
+      NextResponse.json({ error: "Reset failed" }, { status: 500 }),
+      requestId
+    );
   }
 }

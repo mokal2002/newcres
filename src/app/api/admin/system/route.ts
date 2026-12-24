@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireSuperAdmin, logAdminAction } from "@/lib/admin";
-import { AuthError } from "@/lib/auth";
+import { AuthError, cleanupExpiredSessions } from "@/lib/auth";
 
 export async function GET(request: Request) {
   try {
@@ -47,6 +47,16 @@ export async function GET(request: Request) {
       });
     }
 
+    if (kind === "sessions") {
+      const now = new Date();
+      const [activeCount, revokedCount, expiredCount] = await Promise.all([
+        prisma.session.count({ where: { revokedAt: null, expiresAt: { gt: now } } }),
+        prisma.session.count({ where: { revokedAt: { not: null } } }),
+        prisma.session.count({ where: { revokedAt: null, expiresAt: { lte: now } } }),
+      ]);
+      return NextResponse.json({ activeCount, revokedCount, expiredCount });
+    }
+
     return NextResponse.json({ error: "Unknown system kind" }, { status: 400 });
   } catch (err) {
     if (err instanceof AuthError) return NextResponse.json({ error: err.message }, { status: err.status });
@@ -88,6 +98,19 @@ export async function POST(request: Request) {
         newValues: { paths },
       });
       return NextResponse.json({ ok: true, revalidated: paths });
+    }
+
+    if (body.kind === "cleanup-sessions") {
+      const superAdmin = await requireSuperAdmin();
+      const limit = Number(body.limit || 500);
+      const result = await cleanupExpiredSessions(limit);
+      await logAdminAction({
+        adminId: superAdmin.id,
+        action: "CLEANUP_EXPIRED_SESSIONS",
+        entityType: "Session",
+        newValues: { deleted: result.deleted },
+      });
+      return NextResponse.json({ ok: true, ...result });
     }
 
     return NextResponse.json({ error: "Invalid system action" }, { status: 400 });

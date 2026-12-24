@@ -1,5 +1,8 @@
 import { prisma } from "./prisma";
+import { createLogger } from "./logger";
 import type { NotificationOutbox, Prisma } from "@prisma/client";
+
+const outboxLog = createLogger("notifications-outbox");
 
 export const RETRY_BACKOFF_SECONDS = [0, 30, 120, 600, 1800] as const;
 
@@ -187,10 +190,16 @@ export async function processOutboxBatch(options?: {
       });
       if (isDead) {
         dead += 1;
-        console.error(`[Outbox] Event ${ev.id} (${ev.eventType}) moved to DEAD after ${nextAttempt} attempts: ${safeError}`);
+        outboxLog.error(
+          { event: "notification_dead", outboxId: ev.id, eventType: ev.eventType, attempt: nextAttempt, error: safeError },
+          "Outbox event moved to DEAD"
+        );
       } else {
         retried += 1;
-        console.warn(`[Outbox] Event ${ev.id} (${ev.eventType}) scheduled for retry #${nextAttempt}: ${safeError}`);
+        outboxLog.warn(
+          { event: "notification_retry", outboxId: ev.id, eventType: ev.eventType, attempt: nextAttempt, error: safeError },
+          "Outbox event scheduled for retry"
+        );
       }
     }
   }
@@ -214,6 +223,6 @@ export async function dispatchOutboxBestEffort(idempotencyKeys: string[]): Promi
   try {
     await processOutboxBatch({ batchSize: idempotencyKeys.length, idempotencyKeys });
   } catch (err) {
-    console.error("[Outbox] Immediate dispatch failed; events remain queued:", err);
+    outboxLog.error({ err }, "Immediate outbox dispatch failed; events remain queued");
   }
 }

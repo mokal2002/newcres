@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { SessionsManagerCard } from "@/components/security/sessions-manager-card";
 
 interface ProfileUser {
   id: string;
@@ -481,6 +482,8 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
           </form>
         </CardContent>
       </Card>
+
+      <SessionsManagerCard />
 
       {user.role !== "ADMIN" && user.role !== "SUPER_ADMIN" && (
         <Card className="rounded-2xl border-border/80 shadow-xs">

@@ -26,7 +26,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ reviews });
   } catch (error) {
-    console.error("GET /api/reviews error:", error);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.reviews").error({ err: error }, "GET /api/reviews error");
     return NextResponse.json({ error: "Failed to fetch reviews" }, { status: 500 });
   }
 }
@@ -137,7 +138,8 @@ export async function POST(request: Request) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("POST /api/reviews error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.reviews").error({ err }, "POST /api/reviews error");
     return NextResponse.json({ error: "Failed to submit review" }, { status: 500 });
   }
 }

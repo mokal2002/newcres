@@ -52,7 +52,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, subscribed: true });
   } catch (error) {
-    console.error("POST /api/newsletter error:", error);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.newsletter").error({ err: error }, "POST /api/newsletter error");
     return NextResponse.json({ error: "Subscription failed" }, { status: 500 });
   }
 }

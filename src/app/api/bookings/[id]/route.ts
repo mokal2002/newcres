@@ -18,6 +18,9 @@ import {
 } from "@/lib/notifications-outbox";
 import type { Prisma } from "@prisma/client";
 
+import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
+import { captureException } from "@/lib/error-monitoring";
+
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -659,7 +662,10 @@ export async function PATCH(
         { status: 409 }
       );
     }
-    console.error("PATCH /api/bookings/[id] error:", err);
-    return NextResponse.json({ error: "Failed to update booking" }, { status: 500 });
+    const requestId = getRequestId(request);
+    const log = createLogger("api.bookings.detail", { requestId });
+    log.error({ err }, "PATCH /api/bookings/[id] error");
+    void captureException(err, { component: "api.bookings.detail", requestId });
+    return attachRequestId(NextResponse.json({ error: "Failed to update booking" }, { status: 500 }), requestId);
   }
 }

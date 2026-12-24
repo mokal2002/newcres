@@ -6,6 +6,8 @@ import { registerSchema } from "@/lib/validations";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
+import { captureException } from "@/lib/error-monitoring";
 
 export async function POST(request: Request) {
   try {
@@ -66,12 +68,24 @@ export async function POST(request: Request) {
       },
     });
 
-    await setSessionCookie({
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name,
-    });
+    await setSessionCookie(
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        name: user.name,
+      },
+      {
+        userAgent: request.headers.get("user-agent"),
+        ipAddress: ip,
+      }
+    );
+
+    const requestId = getRequestId(request);
+    createLogger("api.auth.register", { requestId }).info(
+      { event: "user_registered", userId: user.id, role: user.role },
+      "New account registered"
+    );
 
     void sendEmail({
       to: user.email,
@@ -81,9 +95,14 @@ export async function POST(request: Request) {
       cta: { label: "Open Dashboard", url: `${env.APP_URL}/dashboard` },
     }).catch(() => {});
 
-    return NextResponse.json({ user }, { status: 201 });
+    return attachRequestId(NextResponse.json({ user }, { status: 201 }), requestId);
   } catch (error) {
-    console.error("Register error:", error);
-    return NextResponse.json({ error: "Registration failed" }, { status: 500 });
+    const requestId = getRequestId(request);
+    createLogger("api.auth.register", { requestId }).error({ err: error }, "Register error");
+    void captureException(error, { component: "api.auth.register", requestId });
+    return attachRequestId(
+      NextResponse.json({ error: "Registration failed" }, { status: 500 }),
+      requestId
+    );
   }
 }

@@ -168,7 +168,8 @@ export async function POST(request: Request) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("POST /api/messages error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.messages").error({ err }, "POST /api/messages error");
     return NextResponse.json({ error: "Failed to send message" }, { status: 500 });
   }
 }

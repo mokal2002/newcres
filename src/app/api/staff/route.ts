@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireRole, hashPassword, AuthError } from "@/lib/auth";
+import { requireRole, hashPassword, AuthError, revokeAllUserSessions } from "@/lib/auth";
 import { getExistingBookingWindow, validateSchedulingRules } from "@/lib/scheduling";
 import type { Prisma } from "@prisma/client";
 
@@ -302,6 +302,10 @@ export async function PATCH(request: Request) {
       return m;
     });
 
+    if (updated.userId && basicUpdates.isActive === false) {
+      await revokeAllUserSessions(updated.userId, "STAFF_DEACTIVATED");
+    }
+
     return NextResponse.json({ member: updated });
   } catch (err) {
     if (err instanceof AuthError) {
@@ -356,6 +360,10 @@ export async function DELETE(request: Request) {
       await tx.staffMember.delete({ where: { id } });
       return { archived: false };
     });
+
+    if (existing.userId) {
+      await revokeAllUserSessions(existing.userId, "STAFF_DELETED");
+    }
 
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {

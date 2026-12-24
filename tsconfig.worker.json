@@ -13,6 +13,7 @@
   "include": [
     "scripts/notification-worker.ts",
     "src/lib/notifications-outbox.ts",
-    "src/lib/prisma.ts"
+    "src/lib/prisma.ts",
+    "src/lib/logger.ts"
   ]
 }

@@ -124,7 +124,11 @@ export async function POST(request: Request) {
   }
 }
 
+import { createLogger, getRequestId } from "@/lib/logger";
+
 export async function PATCH(request: Request) {
+  const requestId = getRequestId(request);
+  const log = createLogger("api.admin.refunds", { requestId });
   try {
     const admin = await requireAdmin();
     const { id, status, adminNotes, creditToWallet } = await request.json();
@@ -220,8 +224,13 @@ export async function PATCH(request: Request) {
         bookingId: existing.bookingId,
         amount: Number(existing.amount),
         reason: existing.reason,
-      }).catch((err) => console.error("Gateway refund sync note:", err));
+      }).catch((err) => log.warn({ err, bookingId: existing.bookingId }, "Gateway refund sync note"));
     }
+
+    log.info(
+      { event: "refund_processed", refundId: id, bookingId: existing.bookingId, status },
+      "Refund request processed"
+    );
 
     await logAdminAction({
       adminId: admin.id,

@@ -1,31 +1,18 @@
 import { prisma } from "../src/lib/prisma";
 import { processOutboxBatch } from "../src/lib/notifications-outbox";
+import { createLogger } from "../src/lib/logger";
 
 const POLL_INTERVAL_MS = Number(process.env.OUTBOX_POLL_INTERVAL_MS || "5000");
 const BATCH_SIZE = Number(process.env.OUTBOX_BATCH_SIZE || "25");
 const runOnce = process.argv.includes("--once");
+const workerLog = createLogger("notification-worker");
 
 let shuttingDown = false;
-
-function logStructured(level: "info" | "error", event: string, data: Record<string, unknown> = {}) {
-  const entry = JSON.stringify({
-    ts: new Date().toISOString(),
-    service: "notification-worker",
-    level,
-    event,
-    ...data,
-  });
-  if (level === "error") {
-    console.error(entry);
-  } else {
-    console.log(entry);
-  }
-}
 
 function handleSignal(sig: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  logStructured("info", "shutdown_signal", { signal: sig });
+  workerLog.info({ event: "shutdown_signal", signal: sig }, "Worker shutdown signal received");
 }
 
 process.on("SIGINT", () => handleSignal("SIGINT"));
@@ -36,30 +23,35 @@ async function sleep(ms: number) {
 }
 
 async function main() {
-  logStructured("info", "worker_started", {
-    mode: runOnce ? "once" : "daemon",
-    pollIntervalMs: POLL_INTERVAL_MS,
-    batchSize: BATCH_SIZE,
-    nodeEnv: process.env.NODE_ENV || "development",
-  });
+  workerLog.info(
+    {
+      event: "worker_started",
+      mode: runOnce ? "once" : "daemon",
+      pollIntervalMs: POLL_INTERVAL_MS,
+      batchSize: BATCH_SIZE,
+    },
+    "Notification worker started"
+  );
 
   while (!shuttingDown) {
     try {
       const res = await processOutboxBatch({ batchSize: BATCH_SIZE });
       if (res.claimed > 0 || res.recovered > 0) {
-        logStructured("info", "batch_processed", {
-          recovered: res.recovered,
-          claimed: res.claimed,
-          sent: res.sent,
-          retried: res.retried,
-          dead: res.dead,
-          durationMs: res.durationMs,
-        });
+        workerLog.info(
+          {
+            event: "batch_processed",
+            recovered: res.recovered,
+            claimed: res.claimed,
+            sent: res.sent,
+            retried: res.retried,
+            dead: res.dead,
+            durationMs: res.durationMs,
+          },
+          "Outbox batch processed"
+        );
       }
     } catch (err) {
-      logStructured("error", "batch_error", {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      workerLog.error({ event: "batch_error", err }, "Outbox batch error");
     }
 
     if (runOnce || shuttingDown) break;
@@ -67,13 +59,11 @@ async function main() {
   }
 
   await prisma.$disconnect();
-  logStructured("info", "worker_stopped");
+  workerLog.info({ event: "worker_stopped" }, "Notification worker stopped");
 }
 
 main().catch(async (err) => {
-  logStructured("error", "fatal_error", {
-    error: err instanceof Error ? err.message : String(err),
-  });
+  workerLog.error({ event: "fatal_error", err }, "Notification worker fatal error");
   await prisma.$disconnect();
   process.exit(1);
 });

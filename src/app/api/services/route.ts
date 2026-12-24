@@ -157,7 +157,8 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    console.error("GET /api/services error:", error);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.services").error({ err: error }, "GET /api/services error");
     return NextResponse.json({ error: "Failed to load services" }, { status: 500 });
   }
 }
@@ -213,7 +214,8 @@ export async function POST(request: Request) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("POST /api/services error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.services").error({ err }, "POST /api/services error");
     return NextResponse.json({ error: "Failed to create service" }, { status: 500 });
   }
 }

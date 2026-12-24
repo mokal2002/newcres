@@ -115,7 +115,8 @@ export async function GET(
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("GET /api/admin/providers/[id] error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.admin.providers.detail").error({ err }, "GET /api/admin/providers/[id] error");
     return NextResponse.json({ error: "Failed to load provider details" }, { status: 500 });
   }
 }

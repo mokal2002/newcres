@@ -224,7 +224,8 @@ export async function PUT(request: Request) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("PUT /api/provider/availability error:", err);
+    const { createLogger } = await import("@/lib/logger");
+    createLogger("api.provider.availability").error({ err }, "PUT /api/provider/availability error");
     return NextResponse.json({ error: "Failed to save availability" }, { status: 500 });
   }
 }

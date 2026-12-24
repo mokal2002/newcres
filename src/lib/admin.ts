@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { createLogger } from "@/lib/logger";
 import type { Prisma } from "@prisma/client";
+
+const adminLog = createLogger("admin");
 
 export function isAdminRole(role: string): boolean {
   return role === "ADMIN" || role === "SUPER_ADMIN";
@@ -44,7 +47,7 @@ export async function logAdminAction(params: {
       },
     });
   } catch (err) {
-    console.error("Failed to write AuditLog:", err);
+    adminLog.error({ err }, "Failed to write AuditLog");
   }
 }
 

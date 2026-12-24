@@ -3,24 +3,37 @@ import { prisma } from "@/lib/prisma";
 import { verifyPassword, setSessionCookie } from "@/lib/auth";
 import { loginSchema } from "@/lib/validations";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
+import { captureException } from "@/lib/error-monitoring";
 
 export async function POST(request: Request) {
+  const requestId = getRequestId(request);
+  const log = createLogger("api.auth.login", { requestId });
+
   try {
     const ip = getClientIp(request);
     const rl = checkRateLimit(`login:${ip}`, 15, 60_000);
     if (!rl.allowed) {
-      return NextResponse.json(
-        { error: "Too many login attempts. Please wait a minute." },
-        { status: 429 }
+      log.warn({ event: "login_failed", reason: "rate_limited" }, "Login rate limit exceeded");
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Too many login attempts. Please wait a minute." },
+          { status: 429 }
+        ),
+        requestId
       );
     }
 
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid credentials" },
-        { status: 400 }
+      log.warn({ event: "login_failed", reason: "invalid_payload" }, "Invalid login payload");
+      return attachRequestId(
+        NextResponse.json(
+          { error: parsed.error.issues[0]?.message || "Invalid credentials" },
+          { status: 400 }
+        ),
+        requestId
       );
     }
 
@@ -38,36 +51,65 @@ export async function POST(request: Request) {
     });
 
     if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
-      return NextResponse.json(
-        { error: "Invalid email or password." },
-        { status: 401 }
+      log.warn({ event: "login_failed", reason: "invalid_credentials" }, "Authentication failed");
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Invalid email or password." },
+          { status: 401 }
+        ),
+        requestId
       );
     }
 
     if (!user.isActive) {
-      return NextResponse.json(
-        { error: "Your account has been suspended. Please contact support." },
-        { status: 403 }
+      log.warn(
+        { event: "login_failed", reason: "account_suspended", userId: user.id },
+        "Suspended account login attempt"
+      );
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Your account has been suspended. Please contact support." },
+          { status: 403 }
+        ),
+        requestId
       );
     }
 
-    await setSessionCookie({
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name,
-    });
-
-    return NextResponse.json({
-      user: {
-        id: user.id,
+    const sessionId = await setSessionCookie(
+      {
+        sub: user.id,
         email: user.email,
-        name: user.name,
         role: user.role,
+        name: user.name,
       },
-    });
+      {
+        userAgent: request.headers.get("user-agent"),
+        ipAddress: ip,
+      }
+    );
+
+    log.info(
+      { event: "login_success", userId: user.id, role: user.role, sessionId },
+      "User authenticated"
+    );
+
+    return attachRequestId(
+      NextResponse.json({
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+        },
+      }),
+      requestId
+    );
   } catch (error) {
-    console.error("Login error:", error);
-    return NextResponse.json({ error: "Login failed" }, { status: 500 });
+    log.error({ err: error }, "Login error");
+    void captureException(error, { component: "api.auth.login", requestId });
+    return attachRequestId(
+      NextResponse.json({ error: "Login failed" }, { status: 500 }),
+      requestId
+    );
   }
 }
