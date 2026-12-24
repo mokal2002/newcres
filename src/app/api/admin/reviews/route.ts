@@ -14,14 +14,49 @@ export async function GET(request: Request) {
       return NextResponse.json({ types });
     }
 
-    const reviews = await prisma.review.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: {
-        service: { select: { title: true, slug: true } },
-        author: { select: { name: true, email: true } },
-      },
-    });
+    const rawPage = searchParams.get("page");
+    const rawPageSize = searchParams.get("pageSize");
+    const isPaginated = rawPage !== null || rawPageSize !== null;
+    const page = isPaginated ? Math.max(1, Number(rawPage || "1")) : 1;
+    const pageSize = isPaginated ? Math.min(100, Math.max(1, Number(rawPageSize || "20"))) : 100;
+
+    const [reviews, total] = isPaginated
+      ? await Promise.all([
+          prisma.review.findMany({
+            orderBy: { createdAt: "desc" },
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            include: {
+              service: { select: { title: true, slug: true } },
+              author: { select: { name: true, email: true } },
+            },
+          }),
+          prisma.review.count(),
+        ])
+      : [
+          await prisma.review.findMany({
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            include: {
+              service: { select: { title: true, slug: true } },
+              author: { select: { name: true, email: true } },
+            },
+          }),
+          0,
+        ];
+
+    if (isPaginated) {
+      return NextResponse.json({
+        reviews,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+      });
+    }
+
     return NextResponse.json({ reviews });
   } catch (err) {
     if (err instanceof AuthError) {

@@ -292,6 +292,10 @@ model Booking {
   @@index([providerId])
   @@index([serviceId])
   @@index([status])
+  @@index([serviceId, startDate])
+  @@index([staffId, startDate])
+  @@index([providerId, createdAt])
+  @@index([customerId, createdAt])
 }
 
 model Payment {
@@ -320,6 +324,7 @@ model Payment {
   @@index([externalId])
   @@index([gatewayOrderId])
   @@index([bookingId])
+  @@index([status, createdAt])
 }
 
 model Commission {
@@ -354,6 +359,9 @@ model Payout {
   providerId     String
   provider       User         @relation(fields: [providerId], references: [id], onDelete: Restrict)
   commissions    Commission[]
+
+  @@index([providerId, createdAt])
+  @@index([status, createdAt])
 }
 
 model Review {
@@ -421,6 +429,7 @@ model Message {
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
 
   @@index([conversationId])
+  @@index([conversationId, createdAt])
 }
 
 model Notification {
@@ -436,6 +445,7 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+  @@index([userId, createdAt])
 }
 
 model ServiceOffer {
@@ -519,6 +529,7 @@ model RefundRequest {
   @@index([bookingId])
   @@index([status])
   @@index([userId])
+  @@index([createdAt])
 }
 
 model WalletLedger {

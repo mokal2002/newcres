@@ -100,7 +100,7 @@ async function main() {
   const qaSvc = (svcJson.services || []).find((s) => s.slug === "qa-deep-clean-service");
   assert.ok(qaSvc, "QA service must exist");
 
-  const slotDate = new Date(Date.now() + (30 + Math.floor(Math.random() * 20)) * 86_400_000).toISOString().slice(0, 10);
+  const slotDate = new Date(Date.now() + (81 + Math.floor(Math.random() * 8)) * 86_400_000).toISOString().slice(0, 10);
   const bkRes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cust.cookie },

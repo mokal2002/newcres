@@ -56,8 +56,8 @@ async function main() {
       where: { userId: staffA2.user.id },
     });
 
-    const futureDate = new Date(Date.now() + 45 * 86_400_000).toISOString().slice(0, 10);
-    const futureDate2 = new Date(Date.now() + 46 * 86_400_000).toISOString().slice(0, 10);
+    const futureDate = new Date(Date.now() + 75 * 86_400_000).toISOString().slice(0, 10);
+    const futureDate2 = new Date(Date.now() + 76 * 86_400_000).toISOString().slice(0, 10);
     const pastDate = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
 
     // 1. Reject past booking date
@@ -218,8 +218,8 @@ async function main() {
     pass("Verified booking review rule enforced (403 for unbooked customer & self-review)");
 
     // 9. Phase 4 Scheduling Rules: holidayDates, workingHours, staff leaveDates, skill serviceIds, bufferMinutes
-    const holidayDate = new Date(Date.now() + 50 * 86_400_000).toISOString().slice(0, 10);
-    const workDate = new Date(Date.now() + 51 * 86_400_000).toISOString().slice(0, 10);
+    const holidayDate = new Date(Date.now() + 78 * 86_400_000).toISOString().slice(0, 10);
+    const workDate = new Date(Date.now() + 79 * 86_400_000).toISOString().slice(0, 10);
     const weekdayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(workDate).getDay()];
 
     await prisma.user.update({

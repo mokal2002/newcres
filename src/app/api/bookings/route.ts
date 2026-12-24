@@ -20,6 +20,26 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const scope = searchParams.get("scope") || (user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "all" : "mine");
     const status = searchParams.get("status");
+    const rawPage = searchParams.get("page");
+    const rawPageSize = searchParams.get("pageSize");
+    const isPaginated = rawPage !== null || rawPageSize !== null;
+
+    let page = 1;
+    let pageSize = 20;
+    if (isPaginated) {
+      if (rawPage !== null) {
+        page = Number(rawPage);
+        if (!Number.isInteger(page) || page < 1) {
+          return NextResponse.json({ error: "Invalid page number; must be a positive integer." }, { status: 400 });
+        }
+      }
+      if (rawPageSize !== null) {
+        pageSize = Number(rawPageSize);
+        if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+          return NextResponse.json({ error: "Invalid pageSize; must be an integer between 1 and 100." }, { status: 400 });
+        }
+      }
+    }
 
     const where: Record<string, unknown> = {};
     if (status && status !== "ALL") {
@@ -53,9 +73,10 @@ export async function GET(request: Request) {
       where.customerId = user.id;
     }
 
-    const bookings = await prisma.booking.findMany({
+    const bookingQuery = {
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: "desc" as const },
+      ...(isPaginated ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
       include: {
         service: {
           select: {
@@ -87,7 +108,14 @@ export async function GET(request: Request) {
           select: { id: true, rating: true },
         },
       },
-    });
+    };
+
+    const [bookings, total] = isPaginated
+      ? await Promise.all([
+          prisma.booking.findMany(bookingQuery),
+          prisma.booking.count({ where }),
+        ])
+      : [await prisma.booking.findMany(bookingQuery), 0];
 
     const sanitizedBookings =
       user.role === "STAFF" && staffRecord
@@ -118,6 +146,18 @@ export async function GET(request: Request) {
             };
           })
         : bookings;
+
+    if (isPaginated) {
+      return NextResponse.json({
+        bookings: sanitizedBookings,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+      });
+    }
 
     return NextResponse.json({ bookings: sanitizedBookings });
   } catch (err) {
@@ -375,26 +415,36 @@ export async function POST(request: Request) {
     });
     });
 
-    await prisma.notification.create({
-      data: {
+    const notificationsToCreate: {
+      userId: string;
+      title: string;
+      body: string;
+      type: string;
+      link: string;
+    }[] = [
+      {
         userId: service.providerId,
         title: "New Booking Request",
         body: `${user.name} requested ${service.title} on ${parsedDate.toDateString()} at ${timeSlot}.`,
         type: "BOOKING",
         link: "/dashboard?tab=bookings",
       },
-    });
+    ];
 
     if (assignedStaffUserId) {
-      await prisma.notification.create({
-        data: {
-          userId: assignedStaffUserId,
-          title: "New Job Assigned",
-          body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
-          type: "BOOKING",
-          link: "/dashboard?tab=bookings",
-        },
+      notificationsToCreate.push({
+        userId: assignedStaffUserId,
+        title: "New Job Assigned",
+        body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
+        type: "BOOKING",
+        link: "/dashboard?tab=bookings",
       });
+    }
+
+    try {
+      await prisma.notification.createMany({ data: notificationsToCreate });
+    } catch (notifErr) {
+      console.error("Booking notification persistence failed:", notifErr);
     }
 
     void sendEmail({

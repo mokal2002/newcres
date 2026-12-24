@@ -69,6 +69,7 @@ async function main() {
         minBookingNoticeMinutes: 60,
         maxAdvanceBookingDays: 90,
         timezone: "Asia/Kolkata",
+        confirmConflicts: true,
       }),
     });
     assert.equal(putAvail.status, 200);

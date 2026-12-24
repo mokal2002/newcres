@@ -43,3 +43,5 @@ next-env.d.ts
 /backups/
 
 .env.staging
+
+/storage/

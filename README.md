@@ -99,8 +99,10 @@ npm run lint
 npm run build
 ```
 
-Run isolated QA & Playwright suites (with the dev server running on `http://localhost:3000`):
+Run isolated QA & Playwright suites (with the dev/production server running on `http://localhost:3000`):
 ```bash
+npx tsx scripts/qa-phase-a.ts
+npx tsx scripts/qa-scheduling-ui.ts
 npx tsx scripts/qa-industry-audit.ts
 npx tsx scripts/qa-provider-operations.ts
 npx tsx scripts/qa-multi-provider-isolation.ts

@@ -13,15 +13,51 @@ const createRefundSchema = z.object({
   reason: z.string().min(3).max(1000),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireAdmin();
-    const refunds = await prisma.refundRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-      },
-    });
+    const { searchParams } = new URL(request.url);
+    const rawPage = searchParams.get("page");
+    const rawPageSize = searchParams.get("pageSize");
+    const isPaginated = rawPage !== null || rawPageSize !== null;
+    const page = isPaginated ? Math.max(1, Number(rawPage || "1")) : 1;
+    const pageSize = isPaginated ? Math.min(100, Math.max(1, Number(rawPageSize || "20"))) : 100;
+
+    const [refunds, total] = isPaginated
+      ? await Promise.all([
+          prisma.refundRequest.findMany({
+            orderBy: { createdAt: "desc" },
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            include: {
+              user: { select: { id: true, name: true, email: true } },
+            },
+          }),
+          prisma.refundRequest.count(),
+        ])
+      : [
+          await prisma.refundRequest.findMany({
+            orderBy: { createdAt: "desc" },
+            take: 100,
+            include: {
+              user: { select: { id: true, name: true, email: true } },
+            },
+          }),
+          0,
+        ];
+
+    if (isPaginated) {
+      return NextResponse.json({
+        refunds,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+      });
+    }
+
     return NextResponse.json({ refunds });
   } catch (err) {
     if (err instanceof AuthError) {
