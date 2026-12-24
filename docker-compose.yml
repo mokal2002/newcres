@@ -32,8 +32,26 @@ services:
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-stripe}
+      DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-INR}
     ports:
       - "3000:3000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: truelysell-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["node", "dist-worker/scripts/notification-worker.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://truelysell:truelysell_secret@postgres:5432/truelysell?schema=public
+      OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-5000}
+      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-25}
 
 volumes:
   postgres_data:

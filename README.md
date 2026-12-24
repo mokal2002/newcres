@@ -68,9 +68,13 @@ Modern full-stack service marketplace built with **Next.js 16 (App Router)**, **
    ```
    > Public registration (`/api/auth/register`) only permits `CUSTOMER` and `PROVIDER` accounts. Once an active `SUPER_ADMIN` exists, the bootstrap script refuses additional promotions unless `--force` is explicitly passed.
 
-7. **Start the development server:**
+7. **Start the development server (and optional local outbox worker):**
    ```bash
    npm run dev
+   ```
+   In a separate terminal for local background outbox processing (development only, uses `tsx`):
+   ```bash
+   npm run worker:notifications
    ```
    Open [http://localhost:3000](http://localhost:3000) and verify health at [http://localhost:3000/api/health](http://localhost:3000/api/health).
 
@@ -128,6 +132,7 @@ npm run db:migrate-wp
 
 ## Full Docker Production Deployment
 
+Builds the production image containing both the Next.js standalone web server (`app`: `node server.js`) and the compiled notification worker (`worker`: `node dist-worker/scripts/notification-worker.js`, built without `tsx` devDependencies):
 ```bash
 docker compose up -d --build
 ```

@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "./prisma";
 import type { NotificationOutbox, Prisma } from "@prisma/client";
 
 export const RETRY_BACKOFF_SECONDS = [0, 30, 120, 600, 1800] as const;

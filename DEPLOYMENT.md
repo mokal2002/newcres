@@ -17,8 +17,9 @@ docker compose up -d postgres
 npx prisma migrate deploy
 npx prisma generate
 node scripts/bootstrap-super-admin.mjs superadmin@yourdomain.com "<StrongPassword>"
-docker compose up -d --build app
+docker compose up -d --build app worker
 ```
+> Production runs two separate application containers from the same hardened image: `app` (`node server.js`) and `worker` (`node dist-worker/scripts/notification-worker.js`). The compiled worker runs in pure Node.js without `tsx` or development dependencies, and restarts automatically via `restart: unless-stopped`.
 > If migrating an existing pre-migration database that already matches the `0000_init` schema, baseline it once with `npx prisma migrate resolve --applied 0000_init` before running `npx prisma migrate deploy`. See `docs/CRESCENT_DATABASE_MIGRATION_STRATEGY.md`.
 
 ## 3. SSL & Reverse Proxy (Nginx Example)
@@ -57,6 +58,6 @@ Configure `SMTP_HOST`, `SMTP_PORT` (`587` STARTTLS or `465` SSL), `SMTP_USER`, `
 - **Restore Backup**: `.\scripts\restore-db.ps1 -BackupFile backups\crescent-YYYYMMDD-HHMMSS.sql`
 
 ## 7. Rollback Procedure
-1. Stop the app container: `docker compose stop app`
+1. Stop the app and worker containers: `docker compose stop app worker`
 2. Restore the last known-good DB backup via `restore-db.ps1`
-3. Checkout the previous Git tag/commit (`git checkout <commit>`) and rebuild (`docker compose up -d --build app`).
+3. Checkout the previous Git tag/commit (`git checkout <commit>`) and rebuild (`docker compose up -d --build app worker`).

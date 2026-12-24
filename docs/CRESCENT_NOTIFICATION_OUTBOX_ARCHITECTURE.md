@@ -73,4 +73,6 @@
 
 ## 5. Known Limitations
 
+- **Local Worker**: `npm run worker:notifications` (`tsx scripts/notification-worker.ts`, or `--once` for one-shot).
+- **Production Worker**: `npm run worker:build` compiles `dist-worker/scripts/notification-worker.js` (pure Node.js, zero `tsx` devDependency) and runs via `npm run worker:start` or the dedicated `worker` service in `docker-compose.yml`, emitting structured JSON logs.
 - In-app notifications are guaranteed via `NotificationOutbox`. Live SMTP email and Twilio SMS channels remain deferred (configuration-gated) and can be attached as additional outbox handlers without changing business transactions.

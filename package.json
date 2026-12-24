@@ -9,7 +9,9 @@
     "lint": "eslint",
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate-wp": "tsx prisma/migrate-wp.ts",
-    "worker:notifications": "tsx scripts/notification-worker.ts"
+    "worker:notifications": "tsx scripts/notification-worker.ts",
+    "worker:build": "tsc -p tsconfig.worker.json",
+    "worker:start": "node dist-worker/scripts/notification-worker.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

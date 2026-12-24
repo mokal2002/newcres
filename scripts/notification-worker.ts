@@ -7,10 +7,25 @@ const runOnce = process.argv.includes("--once");
 
 let shuttingDown = false;
 
+function logStructured(level: "info" | "error", event: string, data: Record<string, unknown> = {}) {
+  const entry = JSON.stringify({
+    ts: new Date().toISOString(),
+    service: "notification-worker",
+    level,
+    event,
+    ...data,
+  });
+  if (level === "error") {
+    console.error(entry);
+  } else {
+    console.log(entry);
+  }
+}
+
 function handleSignal(sig: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[NotificationWorker] Received ${sig}, shutting down gracefully...`);
+  logStructured("info", "shutdown_signal", { signal: sig });
 }
 
 process.on("SIGINT", () => handleSignal("SIGINT"));
@@ -21,20 +36,30 @@ async function sleep(ms: number) {
 }
 
 async function main() {
-  console.log(
-    `[NotificationWorker] Started (mode=${runOnce ? "once" : "daemon"}, pollMs=${POLL_INTERVAL_MS}, batchSize=${BATCH_SIZE})`
-  );
+  logStructured("info", "worker_started", {
+    mode: runOnce ? "once" : "daemon",
+    pollIntervalMs: POLL_INTERVAL_MS,
+    batchSize: BATCH_SIZE,
+    nodeEnv: process.env.NODE_ENV || "development",
+  });
 
   while (!shuttingDown) {
     try {
       const res = await processOutboxBatch({ batchSize: BATCH_SIZE });
       if (res.claimed > 0 || res.recovered > 0) {
-        console.log(
-          `[NotificationWorker] recovered=${res.recovered} claimed=${res.claimed} sent=${res.sent} retried=${res.retried} dead=${res.dead} durationMs=${res.durationMs}`
-        );
+        logStructured("info", "batch_processed", {
+          recovered: res.recovered,
+          claimed: res.claimed,
+          sent: res.sent,
+          retried: res.retried,
+          dead: res.dead,
+          durationMs: res.durationMs,
+        });
       }
     } catch (err) {
-      console.error("[NotificationWorker] Batch error:", err instanceof Error ? err.message : err);
+      logStructured("error", "batch_error", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     if (runOnce || shuttingDown) break;
@@ -42,11 +67,13 @@ async function main() {
   }
 
   await prisma.$disconnect();
-  console.log("[NotificationWorker] Stopped cleanly.");
+  logStructured("info", "worker_stopped");
 }
 
 main().catch(async (err) => {
-  console.error("[NotificationWorker] Fatal error:", err);
+  logStructured("error", "fatal_error", {
+    error: err instanceof Error ? err.message : String(err),
+  });
   await prisma.$disconnect();
   process.exit(1);
 });

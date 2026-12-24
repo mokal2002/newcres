@@ -101,18 +101,19 @@ To reproduce CI checks locally without affecting your main `truelysell` database
 
 ## 6. Notification Worker Operations
 
-### Current Runtime Assessment
-- `package.json` defines `"worker:notifications": "tsx scripts/notification-worker.ts"`.
-- **Important production dependency note:** `tsx` is currently listed in `devDependencies`, and the `Dockerfile` `runner` stage copies only Next.js `.next/standalone` output (not `scripts/notification-worker.ts` or `tsx`).
-- Therefore, running the worker in a stripped production container where `devDependencies` are omitted requires either installing `tsx` (`npm install` with devDependencies or moving `tsx` to `dependencies`) or compiling `scripts/notification-worker.ts` to JavaScript with `tsc` alongside `@prisma/client`.
+### Current Runtime Architecture
+- **Local Development:** `npm run worker:notifications` (`tsx scripts/notification-worker.ts`).
+- **Production Build & Runtime:** `npm run worker:build` compiles `scripts/notification-worker.ts`, `src/lib/notifications-outbox.ts`, and `src/lib/prisma.ts` via `tsconfig.worker.json` into `dist-worker/` CommonJS JavaScript.
+- **Production Docker Image:** `Dockerfile` runs `npm run worker:build` in the `builder` stage and copies `/app/dist-worker` into the `runner` stage alongside `.next/standalone` (which already contains `@prisma/client` and `.prisma/client`).
+- `docker-compose.yml` runs the `worker` service (`node dist-worker/scripts/notification-worker.js`) independently of the `app` web service (`node server.js`), with `restart: unless-stopped` and zero `tsx`/devDependency requirements in production.
 
 ### Local & Production Startup
 - **Local daemon:** `npm run worker:notifications` (polls every `OUTBOX_POLL_INTERVAL_MS`, default `5000` ms, batch size `OUTBOX_BATCH_SIZE`, default `25`).
-- **Bounded / one-shot execution (CI & cron):** `npx tsx scripts/notification-worker.ts --once`.
-- **Production daemon (with `tsx` available and `DATABASE_URL` configured):** `NODE_ENV=production npx tsx scripts/notification-worker.ts`.
+- **Bounded / one-shot execution (CI & cron):** `npx tsx scripts/notification-worker.ts --once` (or `node dist-worker/scripts/notification-worker.js --once`).
+- **Production daemon:** `npm run worker:start` (`NODE_ENV=production node dist-worker/scripts/notification-worker.js`).
 
 ### Graceful Shutdown & Restart Recovery
-- `scripts/notification-worker.ts` traps `SIGINT` and `SIGTERM`, sets `shuttingDown = true`, finishes the active `processOutboxBatch()` call, disconnects Prisma (`prisma.$disconnect()`), and exits cleanly.
+- `scripts/notification-worker.ts` traps `SIGINT` and `SIGTERM`, emits structured JSON logs (`worker_started`, `batch_processed`, `batch_error`, `shutdown_signal`, `worker_stopped`), finishes the active `processOutboxBatch()` call, disconnects Prisma (`prisma.$disconnect()`), and exits cleanly.
 - On startup or next batch, `recoverAbandonedOutboxEvents()` inside `processOutboxBatch()` automatically resets any stale `PROCESSING` rows whose lease has expired back to `RETRY` so crashed workers never strand notifications.
 
 ### Health Monitoring & Outage Behavior
