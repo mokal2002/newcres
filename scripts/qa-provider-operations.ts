@@ -185,6 +185,11 @@ async function main() {
     body: JSON.stringify({ id: staffMember.id, isActive: true }),
   });
 
+  // Deactivating staff revoked their prior session; re-authenticate after reactivation
+  const staleStaffCheck = await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: staff1.cookie } });
+  assert.equal(staleStaffCheck.status, 401, "Prior staff session must be revoked on deactivation");
+  const staff1Active = await login("qa-staff-a1@crescent.local");
+
   // Assign active staff -> PENDING -> Staff rejects -> unassigned -> reassign -> Staff accepts
   const assignOk = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
@@ -196,7 +201,7 @@ async function main() {
 
   const rejectRes = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: staff1.cookie },
+    headers: { "Content-Type": "application/json", Cookie: staff1Active.cookie },
     body: JSON.stringify({ staffAction: "REJECT", staffRejectionReason: "Conflict on route" }),
   });
   assert.equal(rejectRes.status, 200);
@@ -212,7 +217,7 @@ async function main() {
   });
   const acceptRes = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: staff1.cookie },
+    headers: { "Content-Type": "application/json", Cookie: staff1Active.cookie },
     body: JSON.stringify({ staffAction: "ACCEPT" }),
   });
   assert.equal(acceptRes.status, 200);
