@@ -115,14 +115,15 @@ jobs:
             fi
             pkill -f "next-server" 2>/dev/null || true
             pkill -f "next dev" 2>/dev/null || true
-            for i in $(seq 1 20); do
-              if ! pgrep -f "next-server|next dev" > /dev/null 2>&1 && ! curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
+            for i in $(seq 1 30); do
+              if ! pgrep -f "next-server" > /dev/null 2>&1 && ! pgrep -f "next dev" > /dev/null 2>&1 && ! curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
                 rm -f .next/dev/lock
                 return 0
               fi
               sleep 0.5
             done
-            pkill -9 -f "next-server|next dev" 2>/dev/null || true
+            pkill -9 -f "next-server" 2>/dev/null || true
+            pkill -9 -f "next dev" 2>/dev/null || true
             sleep 1
             rm -f .next/dev/lock
           }
