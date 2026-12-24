@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
+import path from "node:path";
 
 const QA_PASS =
   process.env.QA_SEED_PASSWORD ||
@@ -11,7 +12,8 @@ const QA_PASS =
   })();
 
 const SHOT_DIR =
-  "C:/Users/Swapnil Mokal/.gemini/antigravity/brain/4089558c-4286-4a81-9a4d-49d388b8ccea/scratch/pw-screenshots";
+  process.env.PLAYWRIGHT_SHOT_DIR || path.join(process.cwd(), "test-results", "pw-screenshots");
+fs.mkdirSync(SHOT_DIR, { recursive: true });
 
 const VIEWPORTS = [
   { name: "desktop-1920", width: 1920, height: 1080 },

@@ -1,0 +1,200 @@
+name: Crescent CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Build, Migrate, Backend QA & Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: crescent_ci
+          POSTGRES_PASSWORD: crescent_ci_password
+          POSTGRES_DB: crescent_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crescent_ci -d crescent_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://crescent_ci:crescent_ci_password@localhost:5432/crescent_ci?schema=public
+      AUTH_SECRET: ci-only-ephemeral-secret-at-least-32-chars-long
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      PAYMENT_GATEWAY: sandbox
+      DEFAULT_CURRENCY: INR
+      MEDIA_STORAGE_DRIVER: local
+      UPLOAD_MAX_SIZE_MB: "5"
+      EMAIL_FROM: Crescent CI <noreply@crescent.local>
+      QA_SEED_PASSWORD: ${{ secrets.QA_SEED_PASSWORD || 'CrescentCiQa!2026' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        id: deps
+        run: npm ci
+
+      - name: Apply Prisma migrations & generate client
+        id: prisma
+        run: |
+          npx prisma migrate deploy
+          npx prisma generate
+
+      - name: TypeScript type-check
+        id: tsc
+        run: npx tsc --noEmit
+
+      - name: ESLint check
+        id: lint
+        run: npm run lint
+
+      - name: Production build
+        id: build
+        run: npm run build
+
+      - name: Seed isolated CI database
+        id: seed
+        run: node scripts/qa-seed.mjs
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Backend QA & Notification Outbox Worker suites
+        id: backend_qa
+          set -euo pipefail
+
+          start_server() {
+            nohup npm run dev -- --port 3000 > /tmp/crescent-dev.log 2>&1 &
+            SERVER_PID=$!
+            for i in $(seq 1 60); do
+              if curl -sf http://localhost:3000/api/health > /dev/null; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "Server failed to become ready"
+            cat /tmp/crescent-dev.log
+            return 1
+          }
+
+          stop_server() {
+            if [ -n "${SERVER_PID:-}" ]; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+              unset SERVER_PID
+            fi
+          }
+
+          trap stop_server EXIT
+
+          echo "=== Batch 1: Notification Outbox, Worker & Phase A ==="
+          start_server
+          npx tsx scripts/qa-notification-outbox.ts
+          npx tsx scripts/notification-worker.ts --once
+          npx tsx scripts/qa-phase-a.ts
+          stop_server
+
+          echo "=== Batch 2: Industry Audit & Provider Operations ==="
+          start_server
+          npx tsx scripts/qa-industry-audit.ts
+          npx tsx scripts/qa-provider-operations.ts
+          stop_server
+
+          echo "=== Batch 3: Multi-Provider Isolation & Scheduling UI ==="
+          start_server
+          npx tsx scripts/qa-multi-provider-isolation.ts
+          npx tsx scripts/qa-scheduling-ui.ts
+          stop_server
+
+          echo "=== Batch 4: Admin/Super Admin & Marketplace Workflows ==="
+          start_server
+          npx tsx scripts/qa-admin-superadmin.ts
+          npx tsx scripts/qa-marketplace-workflows.ts
+          stop_server
+
+          echo "=== Batch 5: Product Features & Payment Audit ==="
+          start_server
+          npx tsx scripts/qa-product-features.ts
+          npx tsx scripts/qa-payment-audit-tests.ts
+          stop_server
+
+          echo "=== Batch 6: Payment Gateway & Full QA Suite ==="
+          start_server
+          node scripts/qa-payment-gateway-tests.mjs
+          node scripts/qa-full-suite.mjs
+          stop_server
+
+      - name: Run Playwright browser tests
+        id: playwright
+        run: |
+          set -euo pipefail
+          nohup npm run dev -- --port 3000 > /tmp/crescent-pw.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          curl -sf http://localhost:3000/api/health > /dev/null
+          npx playwright test
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+      - name: Write GitHub Actions job summary
+        if: always()
+        run: |
+          {
+            echo "## Crescent CI Results"
+            echo ""
+            echo "| Check | Outcome |"
+            echo "|---|---|"
+            echo "| Dependency Installation (\`npm ci\`) | \`${{ steps.deps.outcome }}\` |"
+            echo "| Prisma Migrate & Generate | \`${{ steps.prisma.outcome }}\` |"
+            echo "| TypeScript (\`npx tsc --noEmit\`) | \`${{ steps.tsc.outcome }}\` |"
+            echo "| ESLint (\`npm run lint\`) | \`${{ steps.lint.outcome }}\` |"
+            echo "| Production Build (\`npm run build\`) | \`${{ steps.build.outcome }}\` |"
+            echo "| CI Database Seed | \`${{ steps.seed.outcome }}\` |"
+            echo "| Backend QA & Notification Outbox QA | \`${{ steps.backend_qa.outcome }}\` |"
+            echo "| Playwright Browser Tests | \`${{ steps.playwright.outcome }}\` |"
+            echo "| Overall Job Status | **${{ job.status }}** |"
+          } >> "$GITHUB_STEP_SUMMARY"
