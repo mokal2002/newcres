@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, AuthError } from "@/lib/auth";
 import { messageCreateSchema } from "@/lib/validations";
+import { dispatchOutboxBestEffort, enqueueOutboxEvents } from "@/lib/notifications-outbox";
 
 export async function GET(request: Request) {
   try {
@@ -122,33 +123,45 @@ export async function POST(request: Request) {
       targetUserId = convo.customerId === user.id ? convo.providerId : convo.customerId;
     }
 
-    const message = await prisma.message.create({
-      data: {
-        conversationId: convoId,
-        senderId: user.id,
-        content: content.trim(),
-      },
-      include: {
-        sender: { select: { id: true, name: true, avatarUrl: true } },
-      },
-    });
-
-    await prisma.conversation.update({
-      where: { id: convoId },
-      data: { lastMessageAt: new Date() },
-    });
-
-    if (targetUserId) {
-      await prisma.notification.create({
+    const { message, outboxKeys } = await prisma.$transaction(async (tx) => {
+      const msg = await tx.message.create({
         data: {
-          userId: targetUserId,
-          title: `New message from ${user.name}`,
-          body: content.trim().slice(0, 120),
-          type: "MESSAGE",
-          link: "/dashboard?tab=messages",
+          conversationId: convoId!,
+          senderId: user.id,
+          content: content.trim(),
+        },
+        include: {
+          sender: { select: { id: true, name: true, avatarUrl: true } },
         },
       });
-    }
+
+      await tx.conversation.update({
+        where: { id: convoId! },
+        data: { lastMessageAt: new Date() },
+      });
+
+      const keys: string[] = [];
+      if (targetUserId) {
+        const key = `message:${msg.id}:recipient:${targetUserId}`;
+        await enqueueOutboxEvents(tx, [
+          {
+            idempotencyKey: key,
+            eventType: "MESSAGE_RECEIVED",
+            recipientId: targetUserId,
+            title: `New message from ${user.name}`,
+            body: content.trim().slice(0, 120),
+            notificationType: "MESSAGE",
+            link: "/dashboard?tab=messages",
+            metadata: { conversationId: convoId, messageId: msg.id },
+          },
+        ]);
+        keys.push(key);
+      }
+
+      return { message: msg, outboxKeys: keys };
+    });
+
+    await dispatchOutboxBestEffort(outboxKeys);
 
     return NextResponse.json({ message, conversationId: convoId }, { status: 201 });
   } catch (err) {

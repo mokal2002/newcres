@@ -97,6 +97,7 @@ async function main() {
         id: staffRecA1.id,
         leaveDates: [leaveDate],
         serviceIds: [svcClean.id],
+        confirmConflicts: true,
       }),
     });
     assert.equal(staffPatch.status, 200);

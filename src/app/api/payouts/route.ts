@@ -5,6 +5,7 @@ import { payoutRequestSchema } from "@/lib/validations";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { roundMoney } from "@/lib/scheduling";
+import { dispatchOutboxBestEffort, enqueueOutboxEvents } from "@/lib/notifications-outbox";
 
 export async function GET(request: Request) {
   try {
@@ -156,7 +157,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Invalid payout update" }, { status: 400 });
     }
 
-    const payout = await prisma.$transaction(async (tx) => {
+    const { payout, outboxKey } = await prisma.$transaction(async (tx) => {
       const claimed = await tx.payout.updateMany({
         where: {
           id: payoutId,
@@ -184,11 +185,32 @@ export async function PATCH(request: Request) {
         });
       }
 
-      return tx.payout.findUniqueOrThrow({
+      const updatedPayout = await tx.payout.findUniqueOrThrow({
         where: { id: payoutId },
         include: { provider: { select: { email: true, name: true } } },
       });
+
+      const key = `payout:${payoutId}:${status}`;
+      await enqueueOutboxEvents(tx, [
+        {
+          idempotencyKey: key,
+          eventType: `PAYOUT_${status}`,
+          recipientId: updatedPayout.providerId,
+          title: status === "PAID" ? "Payout Disbursed" : "Payout Request Rejected",
+          body:
+            status === "PAID"
+              ? `Your payout of ₹${Number(updatedPayout.amount).toFixed(2)} has been marked as PAID.`
+              : `Your payout request of ₹${Number(updatedPayout.amount).toFixed(2)} was rejected and balance restored.`,
+          notificationType: "PAYOUT",
+          link: "/dashboard?tab=wallet",
+          metadata: { payoutId, status },
+        },
+      ]);
+
+      return { payout: updatedPayout, outboxKey: key };
     });
+
+    await dispatchOutboxBestEffort([outboxKey]);
 
     if (status === "PAID") {
       void sendEmail({

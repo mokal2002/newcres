@@ -5,6 +5,7 @@ import { requireAdmin, logAdminAction } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
 import { PaymentService } from "@/lib/payments/payment-service";
 import { roundMoney } from "@/lib/scheduling";
+import { dispatchOutboxBestEffort, enqueueOutboxEvents } from "@/lib/notifications-outbox";
 
 const createRefundSchema = z.object({
   bookingId: z.string().min(1),
@@ -189,8 +190,30 @@ export async function PATCH(request: Request) {
         });
       }
 
+      if (status === "PROCESSED" || status === "REJECTED") {
+        await enqueueOutboxEvents(tx, [
+          {
+            idempotencyKey: `refund:${id}:${status}`,
+            eventType: `REFUND_${status}`,
+            recipientId: existing.userId,
+            title: status === "PROCESSED" ? "Refund Processed" : "Refund Request Rejected",
+            body:
+              status === "PROCESSED"
+                ? `Your refund of ₹${Number(existing.amount).toFixed(2)} has been processed.`
+                : `Your refund request of ₹${Number(existing.amount).toFixed(2)} was rejected.`,
+            notificationType: "PAYMENT",
+            link: "/dashboard?tab=bookings",
+            metadata: { refundId: id, bookingId: existing.bookingId, status },
+          },
+        ]);
+      }
+
       return updated;
     });
+
+    if (status === "PROCESSED" || status === "REJECTED") {
+      await dispatchOutboxBestEffort([`refund:${id}:${status}`]);
+    }
 
     if (status === "PROCESSED") {
       await PaymentService.refundBookingPayment({

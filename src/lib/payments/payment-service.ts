@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getConfiguredGateway, getGatewayByName } from "./registry";
+import { dispatchOutboxBestEffort, enqueueOutboxEvents } from "@/lib/notifications-outbox";
 import type {
   CheckoutResponse,
   PaymentGatewayName,
@@ -482,7 +483,22 @@ export class PaymentService {
         },
         update: {},
       });
+
+      await enqueueOutboxEvents(tx, [
+        {
+          idempotencyKey: `payment:succeeded:${booking.id}`,
+          eventType: "PAYMENT_SUCCEEDED",
+          recipientId: booking.customerId,
+          title: `Payment Confirmed — ${booking.bookingNumber}`,
+          body: `Your payment of ₹${gross.toFixed(2)} for ${booking.service.title} has been confirmed.`,
+          notificationType: "PAYMENT",
+          link: "/dashboard?tab=bookings",
+          metadata: { bookingId: booking.id },
+        },
+      ]);
     });
+
+    await dispatchOutboxBestEffort([`payment:succeeded:${booking.id}`]);
 
     void sendEmail({
       to: booking.customer.email,

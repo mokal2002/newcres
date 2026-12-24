@@ -13,6 +13,7 @@ import {
   intervalsOverlap,
   validateSchedulingRules,
 } from "@/lib/scheduling";
+import { dispatchOutboxBestEffort, enqueueOutboxEvents } from "@/lib/notifications-outbox";
 
 export async function GET(request: Request) {
   try {
@@ -313,7 +314,7 @@ export async function POST(request: Request) {
       .substring(2, 5)
       .toUpperCase()}`;
 
-    const booking = await prisma.$transaction(async (tx) => {
+    const { booking, outboxKeys } = await prisma.$transaction(async (tx) => {
       // Serialize concurrent booking attempts for this service/date and optional staff/date
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${serviceId}:${dateKey}`}))`;
       if (staffId) {
@@ -375,7 +376,7 @@ export async function POST(request: Request) {
         throw new Error("SLOT_CONFLICT");
       }
 
-      return tx.booking.create({
+      const createdBooking = await tx.booking.create({
       data: {
         bookingNumber,
         serviceId: service.id,
@@ -413,39 +414,38 @@ export async function POST(request: Request) {
         service: { select: { id: true, title: true, slug: true } },
       },
     });
+
+      const events = [
+        {
+          idempotencyKey: `booking:created:${createdBooking.id}:provider:${service.providerId}`,
+          eventType: "BOOKING_CREATED",
+          recipientId: service.providerId,
+          title: "New Booking Request",
+          body: `${user.name} requested ${service.title} on ${parsedDate.toDateString()} at ${timeSlot}.`,
+          notificationType: "BOOKING",
+          link: "/dashboard?tab=bookings",
+          metadata: { bookingId: createdBooking.id, bookingNumber },
+        },
+      ];
+
+      if (assignedStaffUserId) {
+        events.push({
+          idempotencyKey: `booking:created:${createdBooking.id}:staff:${assignedStaffUserId}`,
+          eventType: "STAFF_ASSIGNED",
+          recipientId: assignedStaffUserId,
+          title: "New Job Assigned",
+          body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
+          notificationType: "BOOKING",
+          link: "/dashboard?tab=bookings",
+          metadata: { bookingId: createdBooking.id, bookingNumber },
+        });
+      }
+
+      await enqueueOutboxEvents(tx, events);
+      return { booking: createdBooking, outboxKeys: events.map((e) => e.idempotencyKey) };
     });
 
-    const notificationsToCreate: {
-      userId: string;
-      title: string;
-      body: string;
-      type: string;
-      link: string;
-    }[] = [
-      {
-        userId: service.providerId,
-        title: "New Booking Request",
-        body: `${user.name} requested ${service.title} on ${parsedDate.toDateString()} at ${timeSlot}.`,
-        type: "BOOKING",
-        link: "/dashboard?tab=bookings",
-      },
-    ];
-
-    if (assignedStaffUserId) {
-      notificationsToCreate.push({
-        userId: assignedStaffUserId,
-        title: "New Job Assigned",
-        body: `You were assigned booking ${bookingNumber} (${service.title}) on ${parsedDate.toDateString()} at ${timeSlot}.`,
-        type: "BOOKING",
-        link: "/dashboard?tab=bookings",
-      });
-    }
-
-    try {
-      await prisma.notification.createMany({ data: notificationsToCreate });
-    } catch (notifErr) {
-      console.error("Booking notification persistence failed:", notifErr);
-    }
+    await dispatchOutboxBestEffort(outboxKeys);
 
     void sendEmail({
       to: user.email,

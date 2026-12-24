@@ -1,0 +1,219 @@
+import { prisma } from "@/lib/prisma";
+import type { NotificationOutbox, Prisma } from "@prisma/client";
+
+export const RETRY_BACKOFF_SECONDS = [0, 30, 120, 600, 1800] as const;
+
+export interface OutboxEventInput {
+  idempotencyKey: string;
+  eventType: string;
+  recipientId: string;
+  title: string;
+  body: string;
+  notificationType?: string;
+  link?: string | null;
+  metadata?: Prisma.InputJsonValue;
+  maxAttempts?: number;
+}
+
+export function computeNextRetryAt(nextAttempt: number, from = new Date()): Date {
+  const idx = Math.min(RETRY_BACKOFF_SECONDS.length - 1, Math.max(0, nextAttempt));
+  const delaySec = RETRY_BACKOFF_SECONDS[idx];
+  return new Date(from.getTime() + delaySec * 1000);
+}
+
+/**
+ * Enqueues durable notification outbox events inside the caller's Prisma transaction.
+ * If the enclosing transaction rolls back, these outbox entries roll back atomically.
+ */
+export async function enqueueOutboxEvents(
+  tx: Prisma.TransactionClient,
+  events: OutboxEventInput[]
+): Promise<number> {
+  if (events.length === 0) return 0;
+
+  const result = await tx.notificationOutbox.createMany({
+    data: events.map((e) => ({
+      idempotencyKey: e.idempotencyKey,
+      eventType: e.eventType,
+      recipientId: e.recipientId,
+      title: e.title,
+      body: e.body,
+      notificationType: e.notificationType || "INFO",
+      link: e.link ?? null,
+      metadata: e.metadata ?? undefined,
+      status: "PENDING",
+      attemptCount: 0,
+      maxAttempts: e.maxAttempts ?? 5,
+      nextRetryAt: new Date(),
+    })),
+    skipDuplicates: true,
+  });
+
+  return result.count;
+}
+
+/**
+ * Recovers abandoned PROCESSING rows whose lease expired (e.g. crashed worker).
+ */
+export async function recoverAbandonedOutboxEvents(leaseTimeoutMs = 120_000): Promise<number> {
+  const cutoff = new Date(Date.now() - leaseTimeoutMs);
+  const res = await prisma.notificationOutbox.updateMany({
+    where: {
+      status: "PROCESSING",
+      lockedAt: { lt: cutoff },
+    },
+    data: {
+      status: "RETRY",
+      lockedAt: null,
+      nextRetryAt: new Date(),
+      lastError: "Recovered after expired processing lease",
+    },
+  });
+  return res.count;
+}
+
+export interface ProcessOutboxResult {
+  recovered: number;
+  claimed: number;
+  sent: number;
+  retried: number;
+  dead: number;
+  durationMs: number;
+}
+
+export async function processOutboxBatch(options?: {
+  batchSize?: number;
+  leaseTimeoutMs?: number;
+  idempotencyKeys?: string[];
+  customDeliver?: (event: NotificationOutbox) => Promise<void>;
+}): Promise<ProcessOutboxResult> {
+  const started = Date.now();
+  const batchSize = Math.min(100, Math.max(1, options?.batchSize ?? 25));
+  const leaseTimeoutMs = options?.leaseTimeoutMs ?? 120_000;
+
+  const recovered = await recoverAbandonedOutboxEvents(leaseTimeoutMs);
+
+  // Claim eligible PENDING / RETRY rows safely with FOR UPDATE SKIP LOCKED
+  const claimedIds = await prisma.$transaction(async (tx) => {
+    let rows: { id: string }[];
+    if (options?.idempotencyKeys && options.idempotencyKeys.length > 0) {
+      rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "NotificationOutbox"
+        WHERE "status" IN ('PENDING', 'RETRY')
+          AND "nextRetryAt" <= NOW()
+          AND "idempotencyKey" = ANY(${options.idempotencyKeys})
+        ORDER BY "nextRetryAt" ASC, "createdAt" ASC
+        LIMIT ${batchSize}
+        FOR UPDATE SKIP LOCKED
+      `;
+    } else {
+      rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "NotificationOutbox"
+        WHERE "status" IN ('PENDING', 'RETRY')
+          AND "nextRetryAt" <= NOW()
+        ORDER BY "nextRetryAt" ASC, "createdAt" ASC
+        LIMIT ${batchSize}
+        FOR UPDATE SKIP LOCKED
+      `;
+    }
+
+    if (rows.length === 0) return [];
+    const ids = rows.map((r) => r.id);
+    await tx.notificationOutbox.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "PROCESSING", lockedAt: new Date() },
+    });
+    return ids;
+  });
+
+  if (claimedIds.length === 0) {
+    return { recovered, claimed: 0, sent: 0, retried: 0, dead: 0, durationMs: Date.now() - started };
+  }
+
+  const events = await prisma.notificationOutbox.findMany({
+    where: { id: { in: claimedIds } },
+    orderBy: { createdAt: "asc" },
+  });
+
+  let sent = 0;
+  let retried = 0;
+  let dead = 0;
+
+  for (const ev of events) {
+    const nextAttempt = ev.attemptCount + 1;
+    try {
+      if (options?.customDeliver) {
+        await options.customDeliver(ev);
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.notification.upsert({
+          where: { outboxId: ev.id },
+          create: {
+            userId: ev.recipientId,
+            title: ev.title,
+            body: ev.body,
+            type: ev.notificationType,
+            link: ev.link,
+            outboxId: ev.id,
+          },
+          update: {},
+        });
+
+        await tx.notificationOutbox.update({
+          where: { id: ev.id },
+          data: {
+            status: "SENT",
+            attemptCount: nextAttempt,
+            processedAt: new Date(),
+            lockedAt: null,
+            lastError: null,
+          },
+        });
+      });
+      sent += 1;
+    } catch (err) {
+      const safeError = (err instanceof Error ? err.message : "Delivery failed").slice(0, 300);
+      const isDead = nextAttempt >= ev.maxAttempts;
+      await prisma.notificationOutbox.update({
+        where: { id: ev.id },
+        data: {
+          status: isDead ? "DEAD" : "RETRY",
+          attemptCount: nextAttempt,
+          nextRetryAt: isDead ? ev.nextRetryAt : computeNextRetryAt(nextAttempt),
+          lockedAt: null,
+          lastError: safeError,
+        },
+      });
+      if (isDead) {
+        dead += 1;
+        console.error(`[Outbox] Event ${ev.id} (${ev.eventType}) moved to DEAD after ${nextAttempt} attempts: ${safeError}`);
+      } else {
+        retried += 1;
+        console.warn(`[Outbox] Event ${ev.id} (${ev.eventType}) scheduled for retry #${nextAttempt}: ${safeError}`);
+      }
+    }
+  }
+
+  return {
+    recovered,
+    claimed: events.length,
+    sent,
+    retried,
+    dead,
+    durationMs: Date.now() - started,
+  };
+}
+
+/**
+ * Triggers immediate outbox processing for newly committed events after the main transaction succeeds.
+ * Any failure leaves the durable outbox row in RETRY/PENDING for the background worker.
+ */
+export async function dispatchOutboxBestEffort(idempotencyKeys: string[]): Promise<void> {
+  if (idempotencyKeys.length === 0) return;
+  try {
+    await processOutboxBatch({ batchSize: idempotencyKeys.length, idempotencyKeys });
+  } catch (err) {
+    console.error("[Outbox] Immediate dispatch failed; events remain queued:", err);
+  }
+}

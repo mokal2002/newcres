@@ -11,6 +11,11 @@ import {
   intervalsOverlap,
   validateSchedulingRules,
 } from "@/lib/scheduling";
+import {
+  dispatchOutboxBestEffort,
+  enqueueOutboxEvents,
+  type OutboxEventInput,
+} from "@/lib/notifications-outbox";
 import type { Prisma } from "@prisma/client";
 
 export async function PATCH(
@@ -346,7 +351,8 @@ export async function PATCH(
       },
     ] as Prisma.InputJsonValue;
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const eventTs = Date.now();
+    const { updated, outboxKeys } = await prisma.$transaction(async (tx) => {
       const targetWin = getExistingBookingWindow(
         { startDate: nextStartDate, endDate: nextEndDate, timeSlot: nextTimeSlot },
         booking.service.durationMinutes || 60
@@ -426,6 +432,7 @@ export async function PATCH(
         }
       }
 
+      let txBooking;
       if (staffAction && isEligibleOfferStaff) {
         const offerLock = `offer:${id}`;
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${offerLock}))`;
@@ -447,10 +454,10 @@ export async function PATCH(
           if (guard.count === 0) {
             throw new Error("ASSIGNMENT_CONFLICT");
           }
-          return tx.booking.findUniqueOrThrow({ where: { id } });
+          txBooking = await tx.booking.findUniqueOrThrow({ where: { id } });
         } else {
           // Staff declines an open offer: keep offer open for other team members, log history
-          return tx.booking.update({
+          txBooking = await tx.booking.update({
             where: { id },
             data: {
               staffRejectionReason: parsed.data.staffRejectionReason?.trim() || "Declined by staff",
@@ -458,9 +465,7 @@ export async function PATCH(
             },
           });
         }
-      }
-
-      if (staffAction && isAssignedStaff) {
+      } else if (staffAction && isAssignedStaff) {
         const guard = await tx.booking.updateMany({
           where: {
             id,
@@ -481,84 +486,84 @@ export async function PATCH(
         if (guard.count === 0) {
           throw new Error("ASSIGNMENT_CONFLICT");
         }
-        return tx.booking.findUniqueOrThrow({ where: { id } });
-      }
-
-      return tx.booking.update({
-        where: { id },
-        data: {
-          status: nextStatus,
-          startDate: nextStartDate,
-          endDate: nextEndDate,
-          timeSlot: nextTimeSlot,
-          cancellationReason: parsed.data.cancellationReason ?? booking.cancellationReason,
-          ...(parsed.data.serviceAddress !== undefined
-            ? { serviceAddress: parsed.data.serviceAddress.trim() || null }
-            : {}),
-          ...(parsed.data.servicePinCode !== undefined
-            ? { servicePinCode: parsed.data.servicePinCode.trim() || null }
-            : {}),
-          ...(staffOfferAction
-            ? {
-                staffId: null,
-                staffAssignmentStatus: staffOfferAction === "OFFER" ? "OFFERED" : "NONE",
-                staffRejectionReason: null,
-              }
-            : isStaffAssign
+        txBooking = await tx.booking.findUniqueOrThrow({ where: { id } });
+      } else {
+        txBooking = await tx.booking.update({
+          where: { id },
+          data: {
+            status: nextStatus,
+            startDate: nextStartDate,
+            endDate: nextEndDate,
+            timeSlot: nextTimeSlot,
+            cancellationReason: parsed.data.cancellationReason ?? booking.cancellationReason,
+            ...(parsed.data.serviceAddress !== undefined
+              ? { serviceAddress: parsed.data.serviceAddress.trim() || null }
+              : {}),
+            ...(parsed.data.servicePinCode !== undefined
+              ? { servicePinCode: parsed.data.servicePinCode.trim() || null }
+              : {}),
+            ...(staffOfferAction
               ? {
-                  staffId: validatedStaff ? validatedStaff.id : null,
-                  staffAssignmentStatus: validatedStaff ? "PENDING" : "NONE",
+                  staffId: null,
+                  staffAssignmentStatus: staffOfferAction === "OFFER" ? "OFFERED" : "NONE",
                   staffRejectionReason: null,
                 }
-              : {}),
-          statusHistory: nextHistory,
-        },
-      });
-    });
-
-    if (nextStatus === "PAID" || nextStatus === "COMPLETED") {
-      const gross = Number(booking.totalPrice);
-      const fee = Number(booking.platformFee);
-      const net = Number(booking.providerEarnings);
-      const rate = gross > 0 ? Number(((fee / gross) * 100).toFixed(2)) : 10;
-
-      await prisma.commission.upsert({
-        where: { bookingId: booking.id },
-        create: {
-          bookingId: booking.id,
-          providerId: booking.providerId,
-          currency: booking.currency || "INR",
-          grossAmount: gross,
-          rate,
-          feeAmount: fee,
-          netAmount: net,
-          status: "UNPAID",
-        },
-        update: {},
-      });
-    }
-
-    // Notifications
-    if (staffOfferAction === "OFFER") {
-      const activeTeam = await prisma.staffMember.findMany({
-        where: { providerId: booking.providerId, isActive: true, userId: { not: null } },
-        select: { userId: true },
-      });
-      if (activeTeam.length > 0) {
-        await prisma.notification.createMany({
-          data: activeTeam.map((m) => ({
-            userId: m.userId!,
-            title: `Available Job Offer: ${booking.bookingNumber}`,
-            body: `${booking.service.title} on ${nextStartDate.toDateString()} at ${nextTimeSlot || "TBD"} is open to claim.`,
-            type: "BOOKING",
-            link: "/dashboard?tab=bookings",
-          })),
+              : isStaffAssign
+                ? {
+                    staffId: validatedStaff ? validatedStaff.id : null,
+                    staffAssignmentStatus: validatedStaff ? "PENDING" : "NONE",
+                    staffRejectionReason: null,
+                  }
+                : {}),
+            statusHistory: nextHistory,
+          },
         });
       }
-    } else if (staffAction) {
-      await prisma.notification.create({
-        data: {
-          userId: booking.providerId,
+
+      if (nextStatus === "PAID" || nextStatus === "COMPLETED") {
+        const gross = Number(booking.totalPrice);
+        const fee = Number(booking.platformFee);
+        const net = Number(booking.providerEarnings);
+        const rate = gross > 0 ? Number(((fee / gross) * 100).toFixed(2)) : 10;
+
+        await tx.commission.upsert({
+          where: { bookingId: booking.id },
+          create: {
+            bookingId: booking.id,
+            providerId: booking.providerId,
+            currency: booking.currency || "INR",
+            grossAmount: gross,
+            rate,
+            feeAmount: fee,
+            netAmount: net,
+            status: "UNPAID",
+          },
+          update: {},
+        });
+      }
+
+      const outboxEvents: OutboxEventInput[] = [];
+      if (staffOfferAction === "OFFER") {
+        const activeTeam = await tx.staffMember.findMany({
+          where: { providerId: booking.providerId, isActive: true, userId: { not: null } },
+          select: { userId: true },
+        });
+        for (const m of activeTeam) {
+          outboxEvents.push({
+            idempotencyKey: `booking:${booking.id}:offer:${m.userId}:${eventTs}`,
+            eventType: "JOB_OFFERED",
+            recipientId: m.userId!,
+            title: `Available Job Offer: ${booking.bookingNumber}`,
+            body: `${booking.service.title} on ${nextStartDate.toDateString()} at ${nextTimeSlot || "TBD"} is open to claim.`,
+            notificationType: "BOOKING",
+            link: "/dashboard?tab=bookings",
+          });
+        }
+      } else if (staffAction) {
+        outboxEvents.push({
+          idempotencyKey: `booking:${booking.id}:staffAction:${staffAction}:${user.id}:${eventTs}`,
+          eventType: staffAction === "ACCEPT" ? "STAFF_ACCEPTED" : "STAFF_REJECTED",
+          recipientId: booking.providerId,
           title:
             staffAction === "ACCEPT"
               ? `Staff Accepted Booking ${booking.bookingNumber}`
@@ -567,54 +572,61 @@ export async function PATCH(
             staffAction === "ACCEPT"
               ? `${myStaff?.name || "Staff"} accepted ${booking.service.title}.`
               : `${myStaff?.name || "Staff"} declined ${booking.service.title}${parsed.data.staffRejectionReason ? `: ${parsed.data.staffRejectionReason}` : ""}.`,
-          type: "BOOKING",
+          notificationType: "BOOKING",
           link: "/dashboard?tab=bookings",
-        },
-      });
-      if (staffAction === "ACCEPT") {
-        await prisma.notification.create({
-          data: {
-            userId: booking.customerId,
+        });
+        if (staffAction === "ACCEPT") {
+          outboxEvents.push({
+            idempotencyKey: `booking:${booking.id}:staffConfirmedCustomer:${eventTs}`,
+            eventType: "STAFF_CONFIRMED_CUSTOMER",
+            recipientId: booking.customerId,
             title: `Staff Confirmed for ${booking.bookingNumber}`,
             body: `${myStaff?.name || "A technician"} has confirmed your ${booking.service.title} appointment.`,
-            type: "BOOKING",
+            notificationType: "BOOKING",
             link: "/dashboard?tab=bookings",
-          },
-        });
-      }
-    } else if (isStaffAssign && validatedStaff) {
-      if (validatedStaff.userId) {
-        await prisma.notification.create({
-          data: {
-            userId: validatedStaff.userId,
+          });
+        }
+      } else if (isStaffAssign && validatedStaff) {
+        if (validatedStaff.userId) {
+          outboxEvents.push({
+            idempotencyKey: `booking:${booking.id}:assign:${validatedStaff.id}:${eventTs}`,
+            eventType: "STAFF_ASSIGNED",
+            recipientId: validatedStaff.userId,
             title: `New Job Assignment: ${booking.bookingNumber}`,
             body: `You were assigned to ${booking.service.title} on ${nextStartDate.toDateString()} at ${nextTimeSlot || "TBD"}.`,
-            type: "BOOKING",
+            notificationType: "BOOKING",
             link: "/dashboard?tab=bookings",
-          },
-        });
-      }
-      await prisma.notification.create({
-        data: {
-          userId: booking.customerId,
+          });
+        }
+        outboxEvents.push({
+          idempotencyKey: `booking:${booking.id}:assignCustomer:${validatedStaff.id}:${eventTs}`,
+          eventType: "STAFF_ASSIGNED_CUSTOMER",
+          recipientId: booking.customerId,
           title: `Staff Assigned to ${booking.bookingNumber}`,
           body: `${validatedStaff.name} has been assigned to your ${booking.service.title} booking.`,
-          type: "BOOKING",
+          notificationType: "BOOKING",
           link: "/dashboard?tab=bookings",
-        },
-      });
-    } else {
-      const notifyUserId = isCustomer ? booking.providerId : booking.customerId;
-      await prisma.notification.create({
-        data: {
-          userId: notifyUserId,
+        });
+      } else {
+        const notifyUserId = isCustomer ? booking.providerId : booking.customerId;
+        outboxEvents.push({
+          idempotencyKey: `booking:${booking.id}:status:${nextStatus}:${notifyUserId}:${eventTs}`,
+          eventType: isReschedule ? "BOOKING_RESCHEDULED" : `BOOKING_${nextStatus}`,
+          recipientId: notifyUserId,
           title: `Booking ${nextStatus.replaceAll("_", " ")}`,
           body: `Booking ${booking.bookingNumber} (${booking.service.title}) is now ${nextStatus}.`,
-          type: "BOOKING",
+          notificationType: "BOOKING",
           link: "/dashboard?tab=bookings",
-        },
-      });
+        });
+      }
 
+      await enqueueOutboxEvents(tx, outboxEvents);
+      return { updated: txBooking, outboxKeys: outboxEvents.map((e) => e.idempotencyKey) };
+    });
+
+    await dispatchOutboxBestEffort(outboxKeys);
+
+    if (!staffOfferAction && !staffAction && !(isStaffAssign && validatedStaff)) {
       void sendEmail({
         to: booking.customer.email,
         subject: `Booking Update (${nextStatus}) — ${booking.bookingNumber}`,
