@@ -87,6 +87,18 @@ export async function PATCH(
         parsed.data.staffAction
     );
 
+    if (
+      myStaff &&
+      !isAssignedStaff &&
+      parsed.data.staffAction === "ACCEPT" &&
+      booking.staffAssignmentStatus === "ACCEPTED"
+    ) {
+      return NextResponse.json(
+        { error: "This job has already been accepted by another staff member." },
+        { status: 409 }
+      );
+    }
+
     if (!isCustomer && !isProvider && !isAdmin && !isAssignedStaff && !isEligibleOfferStaff) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
