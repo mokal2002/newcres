@@ -257,13 +257,13 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
                   {entitlements.isVerifiedProvider ? "Verified Provider" : "Verification Required to Publish"}
                 </Badge>
                 {entitlements.activeSubscription ? (
-                  <Badge variant="outline">
+                  <Badge variant="outline" className="whitespace-normal text-left h-auto py-1 max-w-full">
                     Plan: {entitlements.activeSubscription.plan.name} ({formatCurrency(entitlements.activeSubscription.plan.price)}) •{" "}
                     {entitlements.usedServices}/{entitlements.maxServices} slots used ({entitlements.remainingServices} left) • Expires{" "}
                     {new Date(entitlements.activeSubscription.endsAt).toLocaleDateString()}
                   </Badge>
                 ) : entitlements.latestSubscription ? (
-                  <Badge variant="destructive">
+                  <Badge variant="destructive" className="whitespace-normal text-left h-auto py-1 max-w-full">
                     Subscription {entitlements.latestSubscription.status} ({entitlements.latestSubscription.planName})
                   </Badge>
                 ) : (
