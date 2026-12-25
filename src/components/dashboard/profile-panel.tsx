@@ -46,10 +46,14 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
   const [newPassword, setNewPassword] = useState("");
   const [changingPw, setChangingPw] = useState(false);
 
-  const [verStatus, setVerStatus] = useState<{ isVerifiedProvider: boolean; requests: { id: string; status: string; documentType: string }[] } | null>(null);
+  const [verStatus, setVerStatus] = useState<{
+    isVerifiedProvider: boolean;
+    requests: { id: string; status: string; documentType: string; reviewNotes?: string | null }[];
+  } | null>(null);
   const [docType, setDocType] = useState("ID_CARD");
   const [docUrl, setDocUrl] = useState("");
   const [docNotes, setDocNotes] = useState("");
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const [delReason, setDelReason] = useState("");
   const [delRequests, setDelRequests] = useState<{ id: string; status: string; reason: string | null }[]>([]);
@@ -419,10 +423,19 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
           </CardHeader>
           <CardContent className="space-y-4 max-w-2xl">
             {verStatus?.requests?.[0] && (
-              <p className="text-xs text-muted-foreground">
-                Latest submission ({verStatus.requests[0].documentType}):{" "}
-                <strong className="text-foreground">{verStatus.requests[0].status}</strong>
-              </p>
+              <div className="rounded-lg border p-3 bg-muted/30 space-y-1 text-xs">
+                <p className="text-muted-foreground">
+                  Latest submission ({verStatus.requests[0].documentType}):{" "}
+                  <strong className="text-foreground">
+                    {verStatus.requests[0].status.replaceAll("_", " ")}
+                  </strong>
+                </p>
+                {verStatus.requests[0].reviewNotes && (
+                  <p className="text-amber-600 dark:text-amber-400">
+                    Reviewer feedback: {verStatus.requests[0].reviewNotes}
+                  </p>
+                )}
+              </div>
             )}
             {!verStatus?.isVerifiedProvider && (
               <form onSubmit={submitVerification} className="space-y-3">
@@ -439,17 +452,48 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
                   </select>
                   <Input
                     required
-                    placeholder="Document URL or reference"
+                    placeholder="Upload below or paste document URL"
                     value={docUrl}
                     onChange={(e) => setDocUrl(e.target.value)}
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                    {uploadingDoc ? "Uploading..." : "Upload Private KYC File (PDF/JPG/PNG)"}
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
+                      className="hidden"
+                      disabled={uploadingDoc}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingDoc(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append("folder", "verifications");
+                          fd.append("file", file);
+                          const up = await fetch("/api/upload", { method: "POST", body: fd });
+                          const ud = await up.json();
+                          if (!up.ok) {
+                            toast.error(ud.error || "Upload failed");
+                          } else {
+                            setDocUrl(ud.file.url);
+                            toast.success("Private verification file uploaded");
+                          }
+                        } finally {
+                          setUploadingDoc(false);
+                        }
+                      }}
+                    />
+                  </label>
                 </div>
                 <Input
                   placeholder="Notes for reviewer (optional)"
                   value={docNotes}
                   onChange={(e) => setDocNotes(e.target.value)}
                 />
-                <Button type="submit" size="sm">Submit Verification</Button>
+                <Button type="submit" size="sm" disabled={uploadingDoc}>Submit Verification</Button>
               </form>
             )}
           </CardContent>

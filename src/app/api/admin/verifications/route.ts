@@ -45,8 +45,14 @@ export async function PATCH(request: Request) {
   try {
     const admin = await requireAdmin();
     const { id, status, reviewNotes } = await request.json();
-    if (!id || !["APPROVED", "REJECTED"].includes(status)) {
+    if (!id || !["APPROVED", "REJECTED", "RESUBMISSION_REQUIRED"].includes(status)) {
       return NextResponse.json({ error: "Invalid verification decision" }, { status: 400 });
+    }
+    if ((status === "REJECTED" || status === "RESUBMISSION_REQUIRED") && !String(reviewNotes || "").trim()) {
+      return NextResponse.json(
+        { error: "Please provide review notes / reason for rejection or resubmission." },
+        { status: 400 }
+      );
     }
 
     const existing = await prisma.verificationRequest.findUnique({ where: { id } });

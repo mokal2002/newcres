@@ -27,6 +27,7 @@ import { WalletPanel } from "./wallet-panel";
 import { MessagesPanel } from "./messages-panel";
 import { AdminPanel } from "./admin-panel";
 import { ProfilePanel } from "./profile-panel";
+import { ProviderOnboardingChecklist } from "./provider-onboarding-checklist";
 import { NotificationsPanel } from "./notifications-panel";
 import { FavoritesPanel } from "./favorites-panel";
 import { Badge } from "@/components/ui/badge";
@@ -48,7 +49,7 @@ interface DashboardUser {
 }
 
 const triggerClass =
-  "shrink-0 lg:w-full lg:justify-start gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs transition-all";
+  "shrink-0 lg:w-full lg:justify-start gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground data-[state=active]:!bg-primary data-[state=active]:!text-primary-foreground data-[state=active]:shadow-xs transition-none";
 
 export function DashboardShell({ user }: { user: DashboardUser }) {
   const searchParams = useSearchParams();
@@ -169,6 +170,8 @@ export function DashboardShell({ user }: { user: DashboardUser }) {
               </p>
             </div>
           </div>
+
+          {user.role === "PROVIDER" && <ProviderOnboardingChecklist user={user} />}
 
           {isAdmin && (
             <TabsContent value="admin" className="mt-0">
