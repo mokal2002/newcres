@@ -4,6 +4,7 @@ import { requireRole, getSessionUser, AuthError } from "@/lib/auth";
 import { serviceCreateSchema } from "@/lib/validations";
 import { slugify } from "@/lib/format";
 import { isValidIndianPinCode } from "@/lib/pincode";
+import { EntitlementError, assertProviderServiceEntitlement } from "@/lib/entitlements";
 import type { Prisma } from "@prisma/client";
 
 export async function GET(request: Request) {
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
     const andConditions: Prisma.ServiceWhereInput[] = [];
     const where: Prisma.ServiceWhereInput = {};
 
-    if (scope === "mine") {
+    if (scope === "mine" || scope === "provider") {
       const sessionUser = await getSessionUser();
       if (!sessionUser) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -45,6 +46,7 @@ export async function GET(request: Request) {
       }
     } else {
       where.status = "PUBLISHED";
+      where.provider = { isActive: true, isVerifiedProvider: true };
       if (providerId) {
         where.providerId = providerId;
       }
@@ -176,43 +178,58 @@ export async function POST(request: Request) {
     }
 
     const data = parsed.data;
-    const baseSlug = slugify(data.title) || "service";
-    const existingSlug = await prisma.service.findUnique({ where: { slug: baseSlug } });
-    const slug = existingSlug ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
+    const requestedDraft = data.status === "DRAFT" || body.isPublished === false;
+    const targetStatus = requestedDraft ? "DRAFT" : "PUBLISHED";
 
-    const service = await prisma.service.create({
-      data: {
-        title: data.title,
-        slug,
-        description: data.description,
-        shortDescription: data.shortDescription || data.description.slice(0, 160),
-        price: data.price,
-        currency: (process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
-        priceType: data.priceType,
-        durationMinutes: data.durationMinutes,
-        categoryId: data.categoryId,
-        providerId: user.id,
-        address: data.address || user.address,
-        city: data.city || user.city,
-        country: data.country || user.country,
-        phone: data.phone || user.phone,
-        email: data.email || user.email,
-        instantBooking: data.instantBooking,
-        gallery: data.gallery,
-        includes: data.includes,
-        servicePinCodes: data.servicePinCodes,
-        inheritProviderPinCodes: data.inheritProviderPinCodes,
-        status: "PUBLISHED",
-      },
-      include: {
-        category: true,
-      },
+    const service = await prisma.$transaction(async (tx) => {
+      if (user.role === "PROVIDER") {
+        await assertProviderServiceEntitlement(tx, user.id, {
+          isPublishing: targetStatus === "PUBLISHED",
+          alreadyCounted: false,
+        });
+      }
+
+      const baseSlug = slugify(data.title) || "service";
+      const existingSlug = await tx.service.findUnique({ where: { slug: baseSlug } });
+      const slug = existingSlug ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
+
+      return tx.service.create({
+        data: {
+          title: data.title,
+          slug,
+          description: data.description,
+          shortDescription: data.shortDescription || data.description.slice(0, 160),
+          price: data.price,
+          currency: (process.env.DEFAULT_CURRENCY || "INR").toUpperCase(),
+          priceType: data.priceType,
+          durationMinutes: data.durationMinutes,
+          categoryId: data.categoryId,
+          providerId: user.id,
+          address: data.address || user.address,
+          city: data.city || user.city,
+          country: data.country || user.country,
+          phone: data.phone || user.phone,
+          email: data.email || user.email,
+          instantBooking: data.instantBooking,
+          gallery: data.gallery,
+          includes: data.includes,
+          servicePinCodes: data.servicePinCodes,
+          inheritProviderPinCodes: data.inheritProviderPinCodes,
+          status: targetStatus,
+        },
+        include: {
+          category: true,
+        },
+      });
     });
 
     return NextResponse.json({ service }, { status: 201 });
   } catch (err) {
-    if (err instanceof AuthError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AuthError || err instanceof EntitlementError) {
+      return NextResponse.json(
+        { error: err.message, ...(err instanceof EntitlementError ? { code: err.code } : {}) },
+        { status: err.status }
+      );
     }
     const { createLogger } = await import("@/lib/logger");
     createLogger("api.services").error({ err }, "POST /api/services error");

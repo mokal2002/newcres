@@ -33,6 +33,7 @@ export const serviceCreateSchema = z.object({
   includes: z.array(z.string()).default([]),
   servicePinCodes: z.array(z.string().regex(/^[1-9][0-9]{5}$/, "Invalid 6-digit Indian PIN code")).default([]),
   inheritProviderPinCodes: z.boolean().default(true),
+  status: z.enum(["DRAFT", "PUBLISHED"]).optional(),
 });
 
 export const serviceUpdateSchema = z.object({

@@ -225,6 +225,8 @@ export async function POST(request: Request) {
             id: true,
             name: true,
             email: true,
+            isActive: true,
+            isVerifiedProvider: true,
             servicePinCodes: true,
             workingHours: true,
             holidayDates: true,
@@ -244,6 +246,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "You cannot book your own service." },
         { status: 400 }
+      );
+    }
+
+    if (!service.provider.isActive || !service.provider.isVerifiedProvider) {
+      return NextResponse.json(
+        { error: "This provider is not currently eligible to accept new bookings (verification pending or account suspended)." },
+        { status: 403 }
       );
     }
 

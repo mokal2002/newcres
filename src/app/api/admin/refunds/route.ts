@@ -47,9 +47,26 @@ export async function GET(request: Request) {
           0,
         ];
 
+    const bookingIds = Array.from(new Set(refunds.map((r) => r.bookingId)));
+    const paidCommissions = bookingIds.length
+      ? await prisma.commission.findMany({
+          where: { bookingId: { in: bookingIds }, payoutId: { not: null } },
+          select: { bookingId: true, payoutId: true, netAmount: true, status: true },
+        })
+      : [];
+    const paidMap = new Map(paidCommissions.map((c) => [c.bookingId, c]));
+    const enrichedRefunds = refunds.map((r) => {
+      const comm = paidMap.get(r.bookingId);
+      return {
+        ...r,
+        postPayoutReconciliationRequired: Boolean(r.status === "PROCESSED" && comm),
+        linkedPayoutId: comm?.payoutId ?? null,
+      };
+    });
+
     if (isPaginated) {
       return NextResponse.json({
-        refunds,
+        refunds: enrichedRefunds,
         pagination: {
           page,
           pageSize,
@@ -59,7 +76,7 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json({ refunds });
+    return NextResponse.json({ refunds: enrichedRefunds });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

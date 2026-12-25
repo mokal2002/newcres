@@ -66,13 +66,39 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
   const [galleryUrl, setGalleryUrl] = useState("");
   const [pinCodesText, setPinCodesText] = useState("");
   const [inheritProviderPinCodes, setInheritProviderPinCodes] = useState(true);
+  const [serviceStatus, setServiceStatus] = useState<"DRAFT" | "PUBLISHED">("PUBLISHED");
+  const [entitlements, setEntitlements] = useState<{
+    isVerifiedProvider: boolean;
+    isExpiredOrInactive: boolean;
+    usedServices: number;
+    maxServices: number | null;
+    remainingServices: number | null;
+    atLimit: boolean;
+    canCreateDraft: boolean;
+    canPublish: boolean;
+    restrictionReason: string | null;
+    activeSubscription: {
+      status: string;
+      startsAt: string;
+      endsAt: string;
+      plan: { name: string; price: number; maxServices: number };
+    } | null;
+    latestSubscription: {
+      status: string;
+      startsAt: string;
+      endsAt: string;
+      planName: string;
+      maxServices: number;
+    } | null;
+  } | null>(null);
 
   async function loadData() {
     setLoading(true);
     try {
-      const [sRes, cRes] = await Promise.all([
+      const [sRes, cRes, eRes] = await Promise.all([
         fetch("/api/services?scope=mine&limit=50"),
         fetch("/api/categories"),
+        role === "PROVIDER" ? fetch("/api/provider/entitlements") : Promise.resolve(null),
       ]);
       const sData = await sRes.json();
       const cData = await cRes.json();
@@ -80,6 +106,10 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
       const cats = cData.categories || [];
       setCategories(cats);
       if (cats[0] && !categoryId) setCategoryId(cats[0].id);
+      if (eRes && eRes.ok) {
+        const eData = await eRes.json();
+        setEntitlements(eData.entitlements || null);
+      }
     } finally {
       setLoading(false);
     }
@@ -106,6 +136,7 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
     setGalleryUrl("");
     setPinCodesText("");
     setInheritProviderPinCodes(true);
+    setServiceStatus(entitlements?.isVerifiedProvider === false ? "DRAFT" : "PUBLISHED");
     if (categories[0]) setCategoryId(categories[0].id);
     setOpen(true);
   }
@@ -173,6 +204,7 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
           .map((x) => x.trim())
           .filter(Boolean),
         inheritProviderPinCodes,
+        ...(!editingId ? { status: serviceStatus } : {}),
       };
 
       const res = await fetch(editingId ? `/api/services/${editingId}` : "/api/services", {
@@ -216,7 +248,43 @@ export function ServicesPanel({ userId, role }: { userId: string; role: string }
         </Button>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="space-y-4">
+        {role === "PROVIDER" && entitlements && (
+          <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={entitlements.isVerifiedProvider ? "default" : "secondary"}>
+                  {entitlements.isVerifiedProvider ? "Verified Provider" : "Verification Required to Publish"}
+                </Badge>
+                {entitlements.activeSubscription ? (
+                  <Badge variant="outline">
+                    Plan: {entitlements.activeSubscription.plan.name} ({formatCurrency(entitlements.activeSubscription.plan.price)}) •{" "}
+                    {entitlements.usedServices}/{entitlements.maxServices} slots used ({entitlements.remainingServices} left) • Expires{" "}
+                    {new Date(entitlements.activeSubscription.endsAt).toLocaleDateString()}
+                  </Badge>
+                ) : entitlements.latestSubscription ? (
+                  <Badge variant="destructive">
+                    Subscription {entitlements.latestSubscription.status} ({entitlements.latestSubscription.planName})
+                  </Badge>
+                ) : (
+                  <Badge variant="outline">
+                    Active Services: {entitlements.usedServices}
+                  </Badge>
+                )}
+              </div>
+              {!entitlements.isVerifiedProvider && (
+                <Button size="sm" variant="outline" asChild className="h-7 text-xs">
+                  <Link href="/dashboard?tab=profile">Submit KYC Verification</Link>
+                </Button>
+              )}
+            </div>
+            {entitlements.restrictionReason && (
+              <p className="text-amber-600 dark:text-amber-400 font-medium">
+                {entitlements.restrictionReason}
+              </p>
+            )}
+          </div>
+        )}
         {loading ? (
           <p className="text-sm text-muted-foreground py-8 text-center">Loading services...</p>
         ) : services.length === 0 ? (

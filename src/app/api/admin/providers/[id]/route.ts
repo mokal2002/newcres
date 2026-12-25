@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin";
 import { AuthError } from "@/lib/auth";
+import { getProviderEntitlementSummary } from "@/lib/entitlements";
 
 export async function GET(
   _request: Request,
@@ -75,7 +76,7 @@ export async function GET(
       return NextResponse.json({ error: "Provider not found" }, { status: 404 });
     }
 
-    const [reviews, commissionsAgg, auditLogs] = await Promise.all([
+    const [reviews, commissionsAgg, auditLogs, entitlements] = await Promise.all([
       prisma.review.findMany({
         where: { service: { providerId: id } },
         orderBy: { createdAt: "desc" },
@@ -98,11 +99,13 @@ export async function GET(
           admin: { select: { id: true, name: true, email: true } },
         },
       }),
+      getProviderEntitlementSummary(prisma, id),
     ]);
 
     return NextResponse.json({
       provider,
       reviews,
+      entitlements,
       financialSummary: {
         grossAmount: Number(commissionsAgg._sum.grossAmount ?? 0),
         feeAmount: Number(commissionsAgg._sum.feeAmount ?? 0),

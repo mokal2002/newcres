@@ -25,6 +25,17 @@ export async function PUT(request: Request) {
     const admin = await requireAdmin();
     const body = (await request.json()) as Record<string, unknown>;
 
+    if (body.commissionRate !== undefined) {
+      const rateObj = body.commissionRate as { rate?: unknown } | number;
+      const rawRate = typeof rateObj === "number" ? rateObj : Number(rateObj?.rate);
+      if (!Number.isFinite(rawRate) || rawRate < 0 || rawRate > 100) {
+        return NextResponse.json(
+          { error: "commissionRate must be between 0 and 100." },
+          { status: 400 }
+        );
+      }
+    }
+
     const entries = Object.entries(body);
     await Promise.all(
       entries.map(([key, value]) =>

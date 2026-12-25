@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, getSessionUser, AuthError } from "@/lib/auth";
 import { serviceUpdateSchema } from "@/lib/validations";
+import { EntitlementError, assertProviderServiceEntitlement } from "@/lib/entitlements";
 
 export async function GET(
   _request: Request,
@@ -102,18 +103,37 @@ export async function PATCH(
           ? { status: body.status }
           : {};
 
-    const updated = await prisma.service.update({
-      where: { id },
-      data: {
-        ...parsed.data,
-        ...adminFields,
-      },
+    const nextStatus =
+      (adminFields as { status?: string }).status ?? existing.status;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (user.role === "PROVIDER") {
+        const isRestoring = existing.status === "ARCHIVED" && nextStatus !== "ARCHIVED";
+        const isPublishing = nextStatus === "PUBLISHED" && existing.status !== "PUBLISHED";
+        if (isRestoring || isPublishing) {
+          await assertProviderServiceEntitlement(tx, user.id, {
+            isPublishing: nextStatus === "PUBLISHED",
+            alreadyCounted: !isRestoring,
+          });
+        }
+      }
+
+      return tx.service.update({
+        where: { id },
+        data: {
+          ...parsed.data,
+          ...adminFields,
+        },
+      });
     });
 
     return NextResponse.json({ service: updated });
   } catch (err) {
-    if (err instanceof AuthError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AuthError || err instanceof EntitlementError) {
+      return NextResponse.json(
+        { error: err.message, ...(err instanceof EntitlementError ? { code: err.code } : {}) },
+        { status: err.status }
+      );
     }
     const { createLogger } = await import("@/lib/logger");
     createLogger("api.services.detail").error({ err }, "PATCH /api/services/[id] error");
