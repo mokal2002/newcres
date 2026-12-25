@@ -144,6 +144,7 @@ model User {
   subscriptions        ProviderSubscription[]
   abuseReports         AbuseReport[]
   sessions             Session[]
+  savedAddresses       CustomerAddress[]
 
   @@index([role, createdAt])
   @@index([createdAt])
@@ -299,6 +300,8 @@ model Booking {
   cancellationReason    String?       @db.Text
   serviceAddress        String?
   servicePinCode        String?
+  savedAddressId        String?
+  addressSnapshot       Json?
   staffAssignmentStatus String        @default("NONE")
   staffRejectionReason  String?       @db.Text
   statusHistory         Json?
@@ -898,4 +901,28 @@ model ContactMessage {
   createdAt DateTime @default(now())
 
   @@index([status])
+}
+
+model CustomerAddress {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label         String   @default("Home")
+  recipientName String?
+  phone         String?
+  houseNumber   String
+  building      String?
+  street        String
+  landmark      String?
+  city          String
+  state         String
+  country       String   @default("India")
+  pinCode       String
+  instructions  String?  @db.Text
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId, isDefault])
+  @@index([userId, createdAt])
 }

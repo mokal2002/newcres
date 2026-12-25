@@ -80,6 +80,28 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
   const [refundReason, setRefundReason] = useState("");
   const [staffFilter, setStaffFilter] = useState<"all" | "offered" | "pending" | "active" | "completed">("all");
   const [historyTarget, setHistoryTarget] = useState<BookingItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailPayload, setDetailPayload] = useState<{
+    booking?: BookingItem & {
+      currency?: string;
+      customer?: { id: string; name: string; email?: string | null; phone?: string | null };
+      provider?: { id: string; name: string; businessName?: string | null; email?: string | null; phone?: string | null };
+    };
+    notifications?: { id: string; title: string; body: string; createdAt: string }[];
+    accessContext?: { customerContactMasked?: boolean };
+  } | null>(null);
+
+  function openBookingDetails(b: BookingItem) {
+    setHistoryTarget(b);
+    setDetailPayload(null);
+    setDetailLoading(true);
+    fetch(`/api/bookings/${b.id}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setDetailPayload(d);
+      })
+      .finally(() => setDetailLoading(false));
+  }
 
   async function loadBookings() {
     setLoading(true);
@@ -353,302 +375,365 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
             description="Your scheduled bookings and status updates will appear here."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Booking #</TableHead>
-                  <TableHead>Service</TableHead>
-                  <TableHead>{role === "CUSTOMER" ? "Provider" : "Customer"}</TableHead>
-                  <TableHead>Schedule</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {displayedBookings.map((b) => (
-                  <TableRow key={b.id}>
-                    <TableCell className="font-mono text-xs">{b.bookingNumber}</TableCell>
-                    <TableCell className="font-medium">{b.service.title}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {role === "CUSTOMER"
-                        ? b.provider.businessName || b.provider.name
-                        : b.customer.name}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setHistoryTarget(b)}
-                      >
-                        History
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-xs space-y-0.5">
-                      <div>
-                        {formatDate(b.startDate)} {b.timeSlot ? `• ${b.timeSlot}` : ""}
+          <div className="space-y-4">
+            {/* Mobile card layout */}
+            <div className="space-y-3 md:hidden">
+              {displayedBookings.map((b) => (
+                <div key={b.id} className="rounded-xl border border-border/80 bg-card p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm truncate">{b.service.title}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground">{b.bookingNumber}</p>
+                    </div>
+                    <Badge variant="secondary" className={`shrink-0 whitespace-nowrap ${statusColors[b.status] || "bg-muted"}`}>
+                      {b.status.replaceAll("_", " ")}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{role === "CUSTOMER" ? b.provider.businessName || b.provider.name : b.customer.name}</span>
+                      <span className="font-semibold text-foreground">{formatCurrency(b.totalPrice)}</span>
+                    </div>
+                    <div>{formatDate(b.startDate)} {b.timeSlot ? `• ${b.timeSlot}` : ""}</div>
+                    {(b.servicePinCode || b.serviceAddress) && (
+                      <div className="truncate">
+                        {b.servicePinCode ? `PIN ${b.servicePinCode}` : ""}
+                        {b.servicePinCode && b.serviceAddress ? " • " : ""}
+                        {b.serviceAddress || ""}
                       </div>
-                      {(b.servicePinCode || b.serviceAddress) && (
-                        <div className="text-[11px] text-muted-foreground">
-                          {b.servicePinCode ? `PIN ${b.servicePinCode}` : ""}
-                          {b.servicePinCode && b.serviceAddress ? " • " : ""}
-                          {b.serviceAddress || ""}
+                    )}
+                    {b.staff && (
+                      <div>Staff: {b.staff.name} ({b.staffAssignmentStatus || "PENDING"})</div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/60">
+                    {role === "CUSTOMER" && b.paymentStatus !== "PAID" && b.status !== "CANCELLED" && (
+                      <Button size="sm" disabled={payingBookingId === b.id} onClick={() => handlePay(b)} className="gap-1">
+                        <CreditCard className="h-3.5 w-3.5" />
+                        {payingBookingId === b.id ? "Processing..." : "Pay"}
+                      </Button>
+                    )}
+                    {role === "CUSTOMER" && ["PENDING", "PAY_TO_CONFIRM", "PAID", "CONFIRMED"].includes(b.status) && (
+                      <Button size="sm" variant="outline" onClick={() => { setRescheduleTarget(b); setResDate(b.startDate.slice(0, 10)); setResSlot(b.timeSlot || RESCHEDULE_SLOTS[0]); }} className="gap-1">
+                        <Clock className="h-3.5 w-3.5" /> Reschedule
+                      </Button>
+                    )}
+                    {role === "CUSTOMER" && ["PENDING", "PAY_TO_CONFIRM"].includes(b.status) && (
+                      <Button size="sm" variant="outline" onClick={() => setCancelTarget(b)}>Cancel</Button>
+                    )}
+                    {role === "CUSTOMER" && b.paymentStatus === "PAID" && (
+                      <Button size="sm" variant="ghost" onClick={() => setRefundTarget(b)} className="gap-1">
+                        <RotateCcw className="h-3.5 w-3.5" /> Refund
+                      </Button>
+                    )}
+                    {role === "PROVIDER" && !["COMPLETED", "CANCELLED"].includes(b.status) && !b.staff && b.staffAssignmentStatus !== "OFFERED" && staffList.length > 0 && (
+                      <Button size="sm" variant="outline" onClick={() => offerToStaff(b.id, "OFFER")}>Offer to Staff</Button>
+                    )}
+                    {role === "PROVIDER" && b.staffAssignmentStatus === "OFFERED" && (
+                      <Button size="sm" variant="ghost" onClick={() => offerToStaff(b.id, "CANCEL_OFFER")}>Cancel Offer</Button>
+                    )}
+                    {role === "PROVIDER" && staffList.length > 0 && !["COMPLETED", "CANCELLED"].includes(b.status) && (
+                      <select aria-label="Assign staff" value={b.staff?.id || ""} onChange={(e) => e.target.value && assignStaff(b.id, e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+                        <option value="">Assign Staff</option>
+                        {staffList.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+                      </select>
+                    )}
+                    {role === "CUSTOMER" && ["PAID", "COMPLETED"].includes(b.status) && !b.review && (
+                      <Button size="sm" variant="outline" onClick={() => setReviewTarget(b)} className="gap-1">
+                        <Star className="h-3.5 w-3.5" /> Review
+                      </Button>
+                    )}
+                    {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN") && b.status === "PENDING" && (
+                      <>
+                        <Button size="sm" onClick={() => updateStatus(b.id, "PAY_TO_CONFIRM")} className="gap-1"><Check className="h-3.5 w-3.5" /> Approve</Button>
+                        <Button size="sm" variant="destructive" onClick={() => updateStatus(b.id, "CANCELLED")} className="gap-1"><X className="h-3.5 w-3.5" /> Decline</Button>
+                      </>
+                    )}
+                    {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") && ["PAID", "CONFIRMED"].includes(b.status) && (
+                      <Button size="sm" variant="outline" onClick={() => updateStatus(b.id, "IN_PROGRESS")}>Start Job</Button>
+                    )}
+                    {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") && ["PAID", "CONFIRMED", "IN_PROGRESS"].includes(b.status) && (
+                      <Button size="sm" onClick={() => updateStatus(b.id, "COMPLETED")} className="gap-1"><Check className="h-3.5 w-3.5" /> Mark Completed</Button>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => openBookingDetails(b)}>Details</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop / tablet table */}
+            <div className="hidden md:block overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Booking / Service</TableHead>
+                    <TableHead>{role === "CUSTOMER" ? "Provider" : "Customer"}</TableHead>
+                    <TableHead>Schedule</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {displayedBookings.map((b) => (
+                    <TableRow key={b.id}>
+                      <TableCell className="max-w-[200px]">
+                        <div className="font-medium truncate">{b.service.title}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">{b.bookingNumber}</div>
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground max-w-[140px] truncate">
+                        {role === "CUSTOMER"
+                          ? b.provider.businessName || b.provider.name
+                          : b.customer.name}
+                      </TableCell>
+                      <TableCell className="text-xs space-y-0.5 max-w-[190px]">
+                        <div className="whitespace-nowrap">
+                          {formatDate(b.startDate)} {b.timeSlot ? `• ${b.timeSlot}` : ""}
                         </div>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setHistoryTarget(b)}
-                      >
-                        History
-                      </Button>
-                    </TableCell>
-                    <TableCell className="font-semibold">
-                      {formatCurrency(b.totalPrice)}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setHistoryTarget(b)}
-                      >
-                        History
-                      </Button>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col items-start gap-1">
-                        <Badge
-                          variant="secondary"
-                          className={statusColors[b.status] || "bg-muted"}
-                        >
-                          {b.status.replaceAll("_", " ")}
-                        </Badge>
-                        {b.staff && (
-                          <span className="text-[10px] text-muted-foreground">
-                            Staff: {b.staff.name} ({b.staffAssignmentStatus || "PENDING"})
-                          </span>
+                        {(b.servicePinCode || b.serviceAddress) && (
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {b.servicePinCode ? `PIN ${b.servicePinCode}` : ""}
+                            {b.servicePinCode && b.serviceAddress ? " • " : ""}
+                            {b.serviceAddress || ""}
+                          </div>
                         )}
-                        {!b.staff && b.staffAssignmentStatus === "OFFERED" && (
-                          <Badge variant="outline" className="text-[10px] border-purple-400/50 text-purple-600 dark:text-purple-400">
-                            Offered to Staff
+                      </TableCell>
+                      <TableCell className="font-semibold whitespace-nowrap">
+                        {formatCurrency(b.totalPrice)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant="secondary"
+                            className={`whitespace-nowrap ${statusColors[b.status] || "bg-muted"}`}
+                          >
+                            {b.status.replaceAll("_", " ")}
                           </Badge>
-                        )}
-                        {!b.staff && b.staffAssignmentStatus === "REJECTED" && (
-                          <span className="text-[10px] text-destructive">
-                            Staff declined{b.staffRejectionReason ? `: ${b.staffRejectionReason}` : ""}
-                          </span>
-                        )}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setHistoryTarget(b)}
-                      >
-                        History
-                      </Button>
-                    </TableCell>
-                    <TableCell className="text-right space-x-1.5 whitespace-nowrap">
-                      {role === "CUSTOMER" &&
-                        b.paymentStatus !== "PAID" &&
-                        b.status !== "CANCELLED" && (
-                          <Button
-                            size="sm"
-                            disabled={payingBookingId === b.id}
-                            onClick={() => handlePay(b)}
-                            className="gap-1"
-                          >
-                            <CreditCard className="h-3.5 w-3.5" />
-                            {payingBookingId === b.id ? "Processing..." : "Pay"}
-                          </Button>
-                        )}
-                      {role === "CUSTOMER" &&
-                        ["PENDING", "PAY_TO_CONFIRM", "PAID", "CONFIRMED"].includes(b.status) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setRescheduleTarget(b);
-                              setResDate(b.startDate.slice(0, 10));
-                              setResSlot(b.timeSlot || RESCHEDULE_SLOTS[0]);
-                            }}
-                            className="gap-1"
-                          >
-                            <Clock className="h-3.5 w-3.5" /> Reschedule
-                          </Button>
-                        )}
-                      {role === "CUSTOMER" &&
-                        ["PENDING", "PAY_TO_CONFIRM"].includes(b.status) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setCancelTarget(b)}
-                          >
-                            Cancel
-                          </Button>
-                        )}
-                      {role === "CUSTOMER" && b.paymentStatus === "PAID" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setRefundTarget(b)}
-                          className="gap-1"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" /> Refund
-                        </Button>
-                      )}
-                      {role === "PROVIDER" &&
-                        !["COMPLETED", "CANCELLED"].includes(b.status) &&
-                        !b.staff &&
-                        b.staffAssignmentStatus !== "OFFERED" &&
-                        staffList.length > 0 && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => offerToStaff(b.id, "OFFER")}
-                          >
-                            Offer to My Staff
-                          </Button>
-                        )}
-                      {role === "PROVIDER" && b.staffAssignmentStatus === "OFFERED" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => offerToStaff(b.id, "CANCEL_OFFER")}
-                        >
-                          Cancel Offer
-                        </Button>
-                      )}
-                      {role === "PROVIDER" && staffList.length > 0 && !["COMPLETED", "CANCELLED"].includes(b.status) && (
-                        <select
-                          aria-label="Assign staff"
-                          value={b.staff?.id || ""}
-                          onChange={(e) => e.target.value && assignStaff(b.id, e.target.value)}
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                        >
-                          <option value="">Assign Staff</option>
-                          {staffList.map((st) => (
-                            <option key={st.id} value={st.id}>
-                              {st.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {role === "CUSTOMER" &&
-                        ["PAID", "COMPLETED"].includes(b.status) &&
-                        !b.review && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setReviewTarget(b)}
-                            className="gap-1"
-                          >
-                            <Star className="h-3.5 w-3.5" /> Review
-                          </Button>
-                        )}
-
-                      {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN") && b.status === "PENDING" && (
-                        <>
-                          <Button
-                            size="sm"
-                            onClick={() => updateStatus(b.id, "PAY_TO_CONFIRM")}
-                            className="gap-1"
-                          >
-                            <Check className="h-3.5 w-3.5" /> Approve
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => updateStatus(b.id, "CANCELLED")}
-                            className="gap-1"
-                          >
-                            <X className="h-3.5 w-3.5" /> Decline
-                          </Button>
-                        </>
-                      )}
-
-                      {role === "STAFF" &&
-                        !["COMPLETED", "CANCELLED", "EXPIRED"].includes(b.status) &&
-                        b.staffAssignmentStatus !== "ACCEPTED" && (
-                          <>
+                          {b.staff && (
+                            <span className="text-[10px] text-muted-foreground max-w-[150px] truncate">
+                              Staff: {b.staff.name} ({b.staffAssignmentStatus || "PENDING"})
+                            </span>
+                          )}
+                          {!b.staff && b.staffAssignmentStatus === "OFFERED" && (
+                            <Badge variant="outline" className="text-[10px] border-purple-400/50 text-purple-600 dark:text-purple-400">
+                              Offered to Staff
+                            </Badge>
+                          )}
+                          {!b.staff && b.staffAssignmentStatus === "REJECTED" && (
+                            <span className="text-[10px] text-destructive max-w-[150px] truncate">
+                              Staff declined{b.staffRejectionReason ? `: ${b.staffRejectionReason}` : ""}
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex flex-wrap justify-end items-center gap-1.5">
+                          {role === "CUSTOMER" &&
+                            b.paymentStatus !== "PAID" &&
+                            b.status !== "CANCELLED" && (
+                              <Button
+                                size="sm"
+                                disabled={payingBookingId === b.id}
+                                onClick={() => handlePay(b)}
+                                className="gap-1"
+                              >
+                                <CreditCard className="h-3.5 w-3.5" />
+                                {payingBookingId === b.id ? "Processing..." : "Pay"}
+                              </Button>
+                            )}
+                          {role === "CUSTOMER" &&
+                            ["PENDING", "PAY_TO_CONFIRM", "PAID", "CONFIRMED"].includes(b.status) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setRescheduleTarget(b);
+                                  setResDate(b.startDate.slice(0, 10));
+                                  setResSlot(b.timeSlot || RESCHEDULE_SLOTS[0]);
+                                }}
+                                className="gap-1"
+                              >
+                                <Clock className="h-3.5 w-3.5" /> Reschedule
+                              </Button>
+                            )}
+                          {role === "CUSTOMER" &&
+                            ["PENDING", "PAY_TO_CONFIRM"].includes(b.status) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setCancelTarget(b)}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                          {role === "CUSTOMER" && b.paymentStatus === "PAID" && (
                             <Button
                               size="sm"
-                              onClick={async () => {
-                                const r = await fetch(`/api/bookings/${b.id}`, {
-                                  method: "PATCH",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({ staffAction: "ACCEPT" }),
-                                });
-                                const d = await r.json();
-                                if (!r.ok) {
-                                  toast.error(d.error || "Could not accept job");
-                                  return;
-                                }
-                                toast.success("Job assignment accepted");
-                                loadBookings();
-                              }}
+                              variant="ghost"
+                              onClick={() => setRefundTarget(b)}
                               className="gap-1"
                             >
-                              <Check className="h-3.5 w-3.5" />{" "}
-                              {b.staffAssignmentStatus === "OFFERED" ? "Accept Offer" : "Accept Job"}
+                              <RotateCcw className="h-3.5 w-3.5" /> Refund
                             </Button>
+                          )}
+                          {role === "PROVIDER" &&
+                            !["COMPLETED", "CANCELLED"].includes(b.status) &&
+                            !b.staff &&
+                            b.staffAssignmentStatus !== "OFFERED" &&
+                            staffList.length > 0 && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => offerToStaff(b.id, "OFFER")}
+                              >
+                                Offer to Staff
+                              </Button>
+                            )}
+                          {role === "PROVIDER" && b.staffAssignmentStatus === "OFFERED" && (
                             <Button
                               size="sm"
-                              variant="outline"
-                              onClick={async () => {
-                                const r = await fetch(`/api/bookings/${b.id}`, {
-                                  method: "PATCH",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    staffAction: "REJECT",
-                                    staffRejectionReason: "Unavailable for this slot",
-                                  }),
-                                });
-                                const d = await r.json();
-                                if (!r.ok) {
-                                  toast.error(d.error || "Could not decline job");
-                                  return;
-                                }
-                                toast.success("Job assignment declined");
-                                loadBookings();
-                              }}
-                              className="gap-1 text-destructive"
+                              variant="ghost"
+                              onClick={() => offerToStaff(b.id, "CANCEL_OFFER")}
                             >
-                              <X className="h-3.5 w-3.5" />{" "}
-                              {b.staffAssignmentStatus === "OFFERED" ? "Decline Offer" : "Reject Job"}
+                              Cancel Offer
                             </Button>
-                          </>
-                        )}
+                          )}
+                          {role === "PROVIDER" && staffList.length > 0 && !["COMPLETED", "CANCELLED"].includes(b.status) && (
+                            <select
+                              aria-label="Assign staff"
+                              value={b.staff?.id || ""}
+                              onChange={(e) => e.target.value && assignStaff(b.id, e.target.value)}
+                              className="h-8 max-w-[125px] rounded-md border border-input bg-background px-2 text-xs"
+                            >
+                              <option value="">Assign Staff</option>
+                              {staffList.map((st) => (
+                                <option key={st.id} value={st.id}>
+                                  {st.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {role === "CUSTOMER" &&
+                            ["PAID", "COMPLETED"].includes(b.status) &&
+                            !b.review && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setReviewTarget(b)}
+                                className="gap-1"
+                              >
+                                <Star className="h-3.5 w-3.5" /> Review
+                              </Button>
+                            )}
 
-                      {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
-                        ["PAID", "CONFIRMED"].includes(b.status) && (
+                          {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN") && b.status === "PENDING" && (
+                            <>
+                              <Button
+                                size="sm"
+                                onClick={() => updateStatus(b.id, "PAY_TO_CONFIRM")}
+                                className="gap-1"
+                              >
+                                <Check className="h-3.5 w-3.5" /> Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => updateStatus(b.id, "CANCELLED")}
+                                className="gap-1"
+                              >
+                                <X className="h-3.5 w-3.5" /> Decline
+                              </Button>
+                            </>
+                          )}
+
+                          {role === "STAFF" &&
+                            !["COMPLETED", "CANCELLED", "EXPIRED"].includes(b.status) &&
+                            b.staffAssignmentStatus !== "ACCEPTED" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  onClick={async () => {
+                                    const r = await fetch(`/api/bookings/${b.id}`, {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ staffAction: "ACCEPT" }),
+                                    });
+                                    const d = await r.json();
+                                    if (!r.ok) {
+                                      toast.error(d.error || "Could not accept job");
+                                      return;
+                                    }
+                                    toast.success("Job assignment accepted");
+                                    loadBookings();
+                                  }}
+                                  className="gap-1"
+                                >
+                                  <Check className="h-3.5 w-3.5" />{" "}
+                                  {b.staffAssignmentStatus === "OFFERED" ? "Accept Offer" : "Accept Job"}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={async () => {
+                                    const r = await fetch(`/api/bookings/${b.id}`, {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        staffAction: "REJECT",
+                                        staffRejectionReason: "Unavailable for this slot",
+                                      }),
+                                    });
+                                    const d = await r.json();
+                                    if (!r.ok) {
+                                      toast.error(d.error || "Could not decline job");
+                                      return;
+                                    }
+                                    toast.success("Job assignment declined");
+                                    loadBookings();
+                                  }}
+                                  className="gap-1 text-destructive"
+                                >
+                                  <X className="h-3.5 w-3.5" />{" "}
+                                  {b.staffAssignmentStatus === "OFFERED" ? "Decline Offer" : "Reject Job"}
+                                </Button>
+                              </>
+                            )}
+
+                          {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
+                            ["PAID", "CONFIRMED"].includes(b.status) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => updateStatus(b.id, "IN_PROGRESS")}
+                              >
+                                Start Job
+                              </Button>
+                            )}
+
+                          {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
+                            ["PAID", "CONFIRMED", "IN_PROGRESS"].includes(b.status) && (
+                              <Button
+                                size="sm"
+                                onClick={() => updateStatus(b.id, "COMPLETED")}
+                                className="gap-1"
+                              >
+                                <Check className="h-3.5 w-3.5" /> Mark Completed
+                              </Button>
+                            )}
                           <Button
                             size="sm"
-                            variant="outline"
-                            onClick={() => updateStatus(b.id, "IN_PROGRESS")}
+                            variant="ghost"
+                            onClick={() => openBookingDetails(b)}
                           >
-                            Start Job
+                            Details
                           </Button>
-                        )}
-
-                      {(role === "PROVIDER" || role === "ADMIN" || role === "SUPER_ADMIN" || role === "STAFF") &&
-                        ["PAID", "CONFIRMED", "IN_PROGRESS"].includes(b.status) && (
-                          <Button
-                            size="sm"
-                            onClick={() => updateStatus(b.id, "COMPLETED")}
-                            className="gap-1"
-                          >
-                            <Check className="h-3.5 w-3.5" /> Mark Completed
-                          </Button>
-                        )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setHistoryTarget(b)}
-                      >
-                        History
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </div>
         )}
 
@@ -743,27 +828,99 @@ export function BookingsPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF
         </Dialog>
 
         <Dialog open={Boolean(historyTarget)} onOpenChange={(o) => !o && setHistoryTarget(null)}>
-          <DialogContent>
+          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Booking History — {historyTarget?.bookingNumber}</DialogTitle>
+              <DialogTitle>Booking Details — {historyTarget?.bookingNumber}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-3 text-xs max-h-80 overflow-y-auto">
-              {!historyTarget?.statusHistory?.length ? (
-                <p className="text-muted-foreground">No status history recorded yet.</p>
-              ) : (
-                historyTarget.statusHistory.map((h, i) => (
-                  <div key={i} className="rounded-lg border p-2.5 space-y-1">
-                    <div className="flex items-center justify-between font-medium">
-                      <span>{h.note || h.status}</span>
-                      <Badge variant="outline" className="text-[10px]">
-                        {h.actorRole || "SYSTEM"}
+            {detailLoading && <p className="text-xs text-muted-foreground">Loading booking details...</p>}
+            {(() => {
+              const d = detailPayload?.booking || historyTarget;
+              if (!d) return null;
+              const masked = Boolean(detailPayload?.accessContext?.customerContactMasked);
+              const notifs = detailPayload?.notifications || [];
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border p-3 bg-muted/20">
+                    <div>
+                      <span className="text-muted-foreground block">Service</span>
+                      <span className="font-medium">{d.service.title}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">Amount &amp; Payment</span>
+                      <span className="font-semibold">{formatCurrency(d.totalPrice)}</span>{" "}
+                      <Badge variant="outline" className="text-[10px] ml-1">{d.paymentStatus}</Badge>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">Schedule</span>
+                      <span>{formatDate(d.startDate)} {d.timeSlot ? `• ${d.timeSlot}` : ""}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">Booking Status</span>
+                      <Badge variant="secondary" className={statusColors[d.status] || "bg-muted"}>
+                        {d.status.replaceAll("_", " ")}
                       </Badge>
                     </div>
-                    {h.at && <p className="text-muted-foreground">{formatDate(h.at, true)}</p>}
+                    <div>
+                      <span className="text-muted-foreground block">Provider</span>
+                      <span>{d.provider.businessName || d.provider.name}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">Customer</span>
+                      <span>{d.customer.name}</span>
+                      {masked && (
+                        <span className="block text-[10px] text-amber-600 dark:text-amber-400">
+                          Contact &amp; street masked until offer accepted
+                        </span>
+                      )}
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground block">Service Address</span>
+                      <span>
+                        {d.serviceAddress || (d.servicePinCode ? `PIN ${d.servicePinCode}` : "Not provided")}
+                        {d.serviceAddress && d.servicePinCode ? ` (PIN ${d.servicePinCode})` : ""}
+                      </span>
+                    </div>
+                    {d.staff && (
+                      <div className="col-span-2">
+                        <span className="text-muted-foreground block">Assigned Staff</span>
+                        <span>{d.staff.name} ({d.staffAssignmentStatus || "PENDING"})</span>
+                      </div>
+                    )}
                   </div>
-                ))
-              )}
-            </div>
+
+                  <div className="space-y-2">
+                    <p className="font-semibold text-xs">Status History</p>
+                    {!d.statusHistory?.length ? (
+                      <p className="text-muted-foreground">No status history recorded yet.</p>
+                    ) : (
+                      d.statusHistory.map((h, i) => (
+                        <div key={i} className="rounded-lg border p-2.5 space-y-1">
+                          <div className="flex items-center justify-between font-medium">
+                            <span>{h.note || h.status}</span>
+                            <Badge variant="outline" className="text-[10px]">
+                              {h.actorRole || "SYSTEM"}
+                            </Badge>
+                          </div>
+                          {h.at && <p className="text-muted-foreground">{formatDate(h.at, true)}</p>}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {notifs.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="font-semibold text-xs">Related Notifications</p>
+                      {notifs.map((n) => (
+                        <div key={n.id} className="rounded-lg border p-2.5 space-y-0.5">
+                          <p className="font-medium">{n.title}</p>
+                          <p className="text-muted-foreground">{n.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </DialogContent>
         </Dialog>
       </CardContent>

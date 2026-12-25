@@ -21,6 +21,145 @@ import type { Prisma } from "@prisma/client";
 import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
 import { captureException } from "@/lib/error-monitoring";
 
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const requestId = getRequestId(request);
+  try {
+    const user = await requireAuth();
+    const { id } = await params;
+
+    const booking = await prisma.booking.findUnique({
+      where: { id },
+      include: {
+        service: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            price: true,
+            priceType: true,
+            durationMinutes: true,
+            city: true,
+          },
+        },
+        customer: {
+          select: { id: true, name: true, email: true, phone: true, avatarUrl: true },
+        },
+        provider: {
+          select: {
+            id: true,
+            name: true,
+            businessName: true,
+            email: true,
+            phone: true,
+            avatarUrl: true,
+          },
+        },
+        staff: {
+          select: { id: true, name: true, role: true, phone: true, email: true },
+        },
+        review: {
+          select: { id: true, rating: true, comment: true, reply: true },
+        },
+      },
+    });
+
+    if (!booking) {
+      return attachRequestId(
+        NextResponse.json({ error: "Booking not found" }, { status: 404 }),
+        requestId
+      );
+    }
+
+    const isCustomer = booking.customerId === user.id;
+    const isProvider = booking.providerId === user.id;
+    const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+    const myStaff =
+      user.role === "STAFF"
+        ? await prisma.staffMember.findFirst({
+            where: { userId: user.id, providerId: booking.providerId, isActive: true },
+            select: { id: true, providerId: true },
+          })
+        : null;
+    const isAssignedStaff = Boolean(myStaff && booking.staffId && booking.staffId === myStaff.id);
+    const isEligibleOfferStaff = Boolean(
+      myStaff &&
+        booking.staffId === null &&
+        booking.staffAssignmentStatus === "OFFERED" &&
+        !["COMPLETED", "CANCELLED", "EXPIRED"].includes(booking.status)
+    );
+
+    if (!isCustomer && !isProvider && !isAdmin && !isAssignedStaff && !isEligibleOfferStaff) {
+      return attachRequestId(
+        NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+        requestId
+      );
+    }
+
+    const maskCustomerForOffer =
+      isEligibleOfferStaff && !isAssignedStaff && !isCustomer && !isProvider && !isAdmin;
+
+    const notifications = await prisma.notification.findMany({
+      where: {
+        userId: user.id,
+        OR: [
+          { body: { contains: booking.bookingNumber } },
+          { title: { contains: booking.bookingNumber } },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: { id: true, title: true, body: true, type: true, isRead: true, createdAt: true },
+    });
+
+    const responseBooking = maskCustomerForOffer
+      ? {
+          ...booking,
+          serviceAddress: null,
+          addressSnapshot: booking.servicePinCode ? { pinCode: booking.servicePinCode } : null,
+          customer: {
+            id: booking.customer.id,
+            name: booking.customer.name,
+            email: null,
+            phone: null,
+            avatarUrl: null,
+          },
+        }
+      : booking;
+
+    return attachRequestId(
+      NextResponse.json({
+        booking: responseBooking,
+        notifications,
+        accessContext: {
+          isCustomer,
+          isProvider,
+          isAdmin,
+          isAssignedStaff,
+          isEligibleOfferStaff,
+          customerContactMasked: maskCustomerForOffer,
+        },
+      }),
+      requestId
+    );
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return attachRequestId(
+        NextResponse.json({ error: err.message }, { status: err.status }),
+        requestId
+      );
+    }
+    createLogger("api.bookings.detail", { requestId }).error({ err }, "GET /api/bookings/[id] error");
+    void captureException(err, { component: "api.bookings.detail", requestId });
+    return attachRequestId(
+      NextResponse.json({ error: "Failed to load booking details" }, { status: 500 }),
+      requestId
+    );
+  }
+}
+
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }

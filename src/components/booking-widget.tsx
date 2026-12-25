@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, Zap, Loader2, AlertCircle } from "lucide-react";
+import { Calendar, Clock, Zap, Loader2, AlertCircle, MapPin, Plus, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/format";
+import { formatCustomerAddress } from "@/lib/address";
+import {
+  AddressFormDialog,
+  type SavedAddressItem,
+} from "@/components/dashboard/saved-addresses-panel";
 import { toast } from "sonner";
 
 const TIME_SLOTS = [
@@ -49,6 +54,10 @@ export function BookingWidget({
   const [staffId, setStaffId] = useState("");
   const [serviceAddress, setServiceAddress] = useState("");
   const [servicePinCode, setServicePinCode] = useState("");
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
+  const [useManualAddress, setUseManualAddress] = useState(false);
+  const [addAddressOpen, setAddAddressOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [bookedHours, setBookedHours] = useState(() => Math.max(1, Math.round(durationMinutes / 60)));
   const [loading, setLoading] = useState(false);
@@ -63,6 +72,31 @@ export function BookingWidget({
 
   const effectiveDuration = priceType === "HOURLY" ? bookedHours * 60 : durationMinutes;
   const displayTotal = priceType === "HOURLY" ? price * bookedHours : price;
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    let active = true;
+    fetch("/api/addresses")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d || !Array.isArray(d.addresses)) return;
+        const list = d.addresses as SavedAddressItem[];
+        setSavedAddresses(list);
+        if (list.length > 0) {
+          const def = list.find((a) => a.isDefault) || list[0];
+          setSelectedAddressId(def.id);
+          setServicePinCode(def.pinCode);
+          setServiceAddress(formatCustomerAddress(def));
+          setUseManualAddress(false);
+        } else {
+          setUseManualAddress(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn]);
 
   useEffect(() => {
     let active = true;
@@ -127,6 +161,9 @@ export function BookingWidget({
           timeSlot,
           ...(priceType === "HOURLY" ? { bookedHours } : {}),
           staffId: staffId || undefined,
+          ...(!useManualAddress && selectedAddressId
+            ? { savedAddressId: selectedAddressId }
+            : {}),
           serviceAddress: serviceAddress.trim() || undefined,
           servicePinCode: servicePinCode.trim() || undefined,
           notes,
@@ -274,30 +311,108 @@ export function BookingWidget({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="booking-pin">
-                Service PIN Code {effectivePinCodes.length > 0 ? "*" : "(Optional)"}
-              </Label>
-              <Input
-                id="booking-pin"
-                placeholder="6-digit Indian PIN"
-                maxLength={6}
-                required={effectivePinCodes.length > 0}
-                value={servicePinCode}
-                onChange={(e) => setServicePinCode(e.target.value)}
-              />
+          {isLoggedIn && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5" /> Saved Service Address
+                </Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAddAddressOpen(true)}
+                  className="h-7 px-2 text-xs gap-1"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add New
+                </Button>
+              </div>
+              {savedAddresses.length > 0 && (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                  {savedAddresses.map((addr) => {
+                    const selected = !useManualAddress && selectedAddressId === addr.id;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => {
+                          setUseManualAddress(false);
+                          setSelectedAddressId(addr.id);
+                          setServicePinCode(addr.pinCode);
+                          setServiceAddress(formatCustomerAddress(addr));
+                        }}
+                        className={`w-full rounded-lg border p-2.5 text-left text-xs transition-colors ${
+                          selected
+                            ? "border-primary bg-primary/10"
+                            : "border-border/70 hover:bg-muted/50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 font-medium">
+                            <span>{addr.label}</span>
+                            {addr.isDefault && (
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-0.5">
+                                <CheckCircle2 className="h-2.5 w-2.5 text-primary" /> Default
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            PIN {addr.pinCode}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">
+                          {formatCustomerAddress(addr)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseManualAddress(true);
+                      setSelectedAddressId("");
+                      setServicePinCode("");
+                      setServiceAddress("");
+                    }}
+                    className={`w-full rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                      useManualAddress
+                        ? "border-primary bg-primary/10 font-medium"
+                        : "border-border/70 text-muted-foreground hover:bg-muted/50"
+                    }`}
+                  >
+                    + Enter a one-time address instead
+                  </button>
+                </div>
+              )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="booking-addr">Service Address</Label>
-              <Input
-                id="booking-addr"
-                placeholder="Flat / Street / Landmark"
-                value={serviceAddress}
-                onChange={(e) => setServiceAddress(e.target.value)}
-              />
+          )}
+
+          {(!isLoggedIn || useManualAddress || savedAddresses.length === 0) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="booking-pin">
+                  Service PIN Code {effectivePinCodes.length > 0 ? "*" : "(Optional)"}
+                </Label>
+                <Input
+                  id="booking-pin"
+                  placeholder="6-digit Indian PIN"
+                  maxLength={6}
+                  required={effectivePinCodes.length > 0}
+                  value={servicePinCode}
+                  onChange={(e) => setServicePinCode(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="booking-addr">Service Address</Label>
+                <Input
+                  id="booking-addr"
+                  placeholder="Flat / Street / Landmark"
+                  value={serviceAddress}
+                  onChange={(e) => setServiceAddress(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {effectivePinCodes.length > 0 && (
             <div className="rounded-lg border border-border/70 bg-muted/40 p-2.5 text-xs space-y-1">
@@ -337,6 +452,22 @@ export function BookingWidget({
           </Button>
         </form>
       </CardContent>
+      <AddressFormDialog
+        open={addAddressOpen}
+        onOpenChange={setAddAddressOpen}
+        onSaved={(addr) => {
+          setSavedAddresses((prev) => {
+            const cleared = addr.isDefault
+              ? prev.map((a) => ({ ...a, isDefault: false }))
+              : prev;
+            return [addr, ...cleared.filter((a) => a.id !== addr.id)];
+          });
+          setUseManualAddress(false);
+          setSelectedAddressId(addr.id);
+          setServicePinCode(addr.pinCode);
+          setServiceAddress(formatCustomerAddress(addr));
+        }}
+      />
     </Card>
   );
 }

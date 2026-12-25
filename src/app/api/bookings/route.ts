@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth, AuthError } from "@/lib/auth";
 import { bookingCreateSchema } from "@/lib/validations";
@@ -6,6 +7,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { isServiceAvailableInPinCode } from "@/lib/pincode";
+import { buildAddressSnapshot, formatCustomerAddress } from "@/lib/address";
 import {
   calculateBookingPricing,
   computeBookingWindow,
@@ -195,7 +197,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const { serviceId, startDate, timeSlot, bookedHours, staffId, serviceAddress, servicePinCode, notes } = parsed.data;
+    const { serviceId, startDate, timeSlot, bookedHours, staffId, savedAddressId, serviceAddress, servicePinCode, notes } = parsed.data;
+
+    let effectiveAddress = serviceAddress?.trim() || null;
+    let effectivePinCode = servicePinCode?.trim() || null;
+    let addressSnapshot: Record<string, unknown> | undefined = effectiveAddress
+      ? { formatted: effectiveAddress, pinCode: effectivePinCode }
+      : undefined;
+
+    if (savedAddressId) {
+      const savedAddr = await prisma.customerAddress.findUnique({
+        where: { id: savedAddressId },
+      });
+      if (!savedAddr || savedAddr.userId !== user.id) {
+        return NextResponse.json({ error: "Saved address not found" }, { status: 404 });
+      }
+      effectiveAddress = formatCustomerAddress(savedAddr);
+      effectivePinCode = savedAddr.pinCode;
+      addressSnapshot = buildAddressSnapshot(savedAddr);
+    }
+
     const service = await prisma.service.findUnique({
       where: { id: serviceId },
       include: {
@@ -226,13 +247,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const pinCheck = isServiceAvailableInPinCode(servicePinCode, service, service.provider);
+    const pinCheck = isServiceAvailableInPinCode(effectivePinCode || "", service, service.provider);
     if (!pinCheck.available) {
       return NextResponse.json(
         {
           error:
             pinCheck.effectivePinCodes.length > 0
-              ? `Service is not available in PIN code "${servicePinCode || "missing"}". Supported PIN codes: ${pinCheck.effectivePinCodes.join(", ")}`
+              ? `Service is not available in PIN code "${effectivePinCode || "missing"}". Supported PIN codes: ${pinCheck.effectivePinCodes.join(", ")}`
               : "Invalid Indian PIN code.",
         },
         { status: 400 }
@@ -392,8 +413,10 @@ export async function POST(request: Request) {
         providerId: service.providerId,
         staffId: staffId || null,
         staffAssignmentStatus: staffId ? "PENDING" : "NONE",
-        serviceAddress: serviceAddress?.trim() || null,
-        servicePinCode: servicePinCode?.trim() || null,
+        serviceAddress: effectiveAddress,
+        servicePinCode: effectivePinCode,
+        savedAddressId: savedAddressId || null,
+        ...(addressSnapshot ? { addressSnapshot: addressSnapshot as Prisma.InputJsonValue } : {}),
         status: initialStatus,
         paymentStatus: "UNPAID",
         startDate: startAt,

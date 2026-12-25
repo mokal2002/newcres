@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { SessionsManagerCard } from "@/components/security/sessions-manager-card";
+import { SavedAddressesPanel } from "@/components/dashboard/saved-addresses-panel";
 
 interface ProfileUser {
   id: string;
@@ -403,6 +404,8 @@ export function ProfilePanel({ user }: { user: ProfileUser }) {
           </CardContent>
         </Card>
       )}
+
+      <SavedAddressesPanel />
 
       {user.role === "PROVIDER" && (
         <Card className="rounded-2xl border-border/80 shadow-xs">

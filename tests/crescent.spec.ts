@@ -400,4 +400,45 @@ test.describe("Crescent Full Interactive Workflows", () => {
     await page.getByRole("button", { name: "Pay" }).first().click();
     await expect(page.getByText(/Failed to load Razorpay Checkout/i)).toBeVisible();
   });
+
+  test("Phase C3: Provider booking table is unclipped across 6 viewports & Customer Saved Addresses work", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    await page.fill("#email", "qa-provider-a@crescent.local");
+    await page.fill("#password", QA_PASS);
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(150);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 2
+      );
+      expect(overflow, `Provider dashboard horizontal overflow at ${vp.name}`).toBe(false);
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const detailsBtn = page.getByRole("button", { name: "Details" }).first();
+    await expect(detailsBtn).toBeVisible();
+    await detailsBtn.click();
+    await expect(page.getByText(/Booking Details —/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Light & Dark theme toggle on Provider dashboard
+    await page.getByRole("button", { name: "Toggle theme" }).click();
+    await page.screenshot({ path: `${SHOT_DIR}/c3-provider-bookings-1440-dark.png` });
+    await page.getByRole("button", { name: "Toggle theme" }).click();
+    await page.screenshot({ path: `${SHOT_DIR}/c3-provider-bookings-1440-light.png` });
+
+    // Customer Saved Addresses UI check
+    await page.goto("/login");
+    await page.fill("#email", "qa-customer-1@crescent.local");
+    await page.fill("#password", QA_PASS);
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL(/\/dashboard/);
+    await page.getByRole("tab", { name: "Profile & Settings" }).click();
+    await expect(page.getByText("Saved Addresses", { exact: true })).toBeVisible();
+  });
 });

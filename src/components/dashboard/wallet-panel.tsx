@@ -140,7 +140,8 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
               description="Completed earnings and payout requests will appear here."
             />
           ) : (
-            <Table>
+            <div className="overflow-x-auto">
+              <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
@@ -179,7 +180,8 @@ export function WalletPanel({ role }: { role: "CUSTOMER" | "PROVIDER" | "STAFF" 
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

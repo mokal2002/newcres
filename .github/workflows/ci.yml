@@ -168,6 +168,7 @@ jobs:
           npx tsx scripts/qa-admin-superadmin.ts
           npx tsx scripts/qa-admin-scalability.ts
           npx tsx scripts/qa-marketplace-workflows.ts
+          npx tsx scripts/qa-customer-experience.ts
 
       - name: "Backend QA Batch 5: Product Features & Payment Audit"
         id: qa_batch_5

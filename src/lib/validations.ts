@@ -61,6 +61,7 @@ export const bookingCreateSchema = z.object({
   timeSlot: z.string().min(1, "Time slot is required"),
   bookedHours: z.coerce.number().min(1).max(24).optional(),
   staffId: z.string().optional(),
+  savedAddressId: z.string().min(1).optional(),
   serviceAddress: z.string().max(300).optional(),
   servicePinCode: z
     .string()
@@ -69,6 +70,27 @@ export const bookingCreateSchema = z.object({
     .or(z.literal("")),
   notes: z.string().max(1000).optional(),
 });
+
+export const customerAddressSchema = z.object({
+  label: z.string().trim().min(1, "Address label is required").max(40).default("Home"),
+  recipientName: z.string().trim().max(100).optional().or(z.literal("")),
+  phone: z.string().trim().max(30).optional().or(z.literal("")),
+  houseNumber: z.string().trim().min(1, "House/Flat number is required").max(100),
+  building: z.string().trim().max(120).optional().or(z.literal("")),
+  street: z.string().trim().min(2, "Street or locality is required").max(160),
+  landmark: z.string().trim().max(120).optional().or(z.literal("")),
+  city: z.string().trim().min(2, "City is required").max(80),
+  state: z.string().trim().min(2, "State is required").max(80),
+  country: z.string().trim().min(2).max(80).default("India"),
+  pinCode: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/, "Enter a valid 6-digit Indian PIN code"),
+  instructions: z.string().trim().max(500).optional().or(z.literal("")),
+  isDefault: z.boolean().optional().default(false),
+});
+
+export const customerAddressPatchSchema = customerAddressSchema.partial();
 
 export const bookingStatusSchema = z.object({
   status: z.enum([
