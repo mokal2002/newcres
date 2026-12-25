@@ -10,7 +10,7 @@ async function login(email, password = (process.env.QA_SEED_PASSWORD || (() => {
     body: JSON.stringify({ email, password }),
   });
   const sc = res.headers.get("set-cookie") || "";
-  const m = sc.match(/truelysell_session=[^;]+/);
+  const m = sc.match(/crescent_session=[^;]+/);
   return m ? m[0] : "";
 }
 

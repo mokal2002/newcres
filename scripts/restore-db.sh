@@ -4,7 +4,7 @@ set -euo pipefail
 BACKUP_FILE=""
 TARGET_DB="${POSTGRES_DB:-}"
 DB_USER="${POSTGRES_USER:-}"
-CONTAINER="${POSTGRES_CONTAINER:-truelysell-postgres}"
+CONTAINER="${POSTGRES_CONTAINER:-crescent-postgres}"
 CONFIRM_RESTORE="false"
 ALLOW_PRODUCTION="false"
 

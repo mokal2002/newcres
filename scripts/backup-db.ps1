@@ -1,12 +1,12 @@
 param(
   [string]$OutDir = "backups",
-  [string]$Container = "truelysell-postgres",
+  [string]$Container = "crescent-postgres",
   [string]$DbUser = $env:POSTGRES_USER,
   [string]$DbName = $env:POSTGRES_DB
 )
 
-if (-not $DbUser) { $DbUser = "truelysell" }
-if (-not $DbName) { $DbName = "truelysell" }
+if (-not $DbUser) { $DbUser = "crescent_app" }
+if (-not $DbName) { $DbName = "crescent" }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"

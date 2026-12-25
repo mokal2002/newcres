@@ -104,7 +104,7 @@ export default async function HomePage() {
       <Navbar user={user} />
 
       <main className="flex-1">
-        {/* TruelySell-Inspired Split Hero with White + Pink/Purple/Blue Accents */}
+        {/* Crescent Split Hero with White + Pink/Purple/Blue Accents */}
         <section className="relative overflow-hidden border-b bg-background py-14 md:py-20">
           {/* Subtle Ambient Pink / Purple / Blue Glow */}
           <div className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-pink-500/10 blur-3xl" />
@@ -190,7 +190,7 @@ export default async function HomePage() {
                 </div>
               </div>
 
-              {/* Right Column: TruelySell-Style Hero Visual Showcase */}
+              {/* Right Column: Crescent Hero Visual Showcase */}
               <div className="lg:col-span-5 relative hidden sm:block">
                 <div className="relative rounded-3xl p-2 bg-gradient-to-br from-pink-500/20 via-purple-500/20 to-blue-500/20 border border-border/60 shadow-xl">
                   <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-muted">
@@ -226,7 +226,7 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* TruelySell-Style Featured Categories Grid */}
+        {/* Crescent Featured Categories Grid */}
         {categories.length > 0 && (
           <section className="py-14 bg-muted/40 border-b">
             <div className="container mx-auto px-4">
@@ -317,7 +317,7 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* How Crescent Works (3-Step TruelySell Section) */}
+        {/* How Crescent Works (3-Step Marketplace Section) */}
         <section className="py-14 bg-muted/40 border-y">
           <div className="container mx-auto px-4">
             <div className="text-center max-w-xl mx-auto mb-10">

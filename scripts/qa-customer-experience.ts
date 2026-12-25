@@ -32,7 +32,7 @@ async function login(email: string) {
   const text = await res.text();
   assert.equal(res.status, 200, `Login failed for ${email}: ${res.status} ${text}`);
   const cookie = (res.headers.get("set-cookie") || "").split(";")[0];
-  assert.ok(cookie.includes("truelysell_session="), `Missing session cookie for ${email}`);
+  assert.ok(cookie.includes("crescent_session="), `Missing session cookie for ${email}`);
   return { cookie, user: JSON.parse(text).user as { id: string; role: string; email: string } };
 }
 

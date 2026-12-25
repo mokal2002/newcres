@@ -12,7 +12,7 @@ async function login(email: string, password = (process.env.QA_SEED_PASSWORD || 
     body: JSON.stringify({ email, password }),
   });
   const sc = res.headers.get("set-cookie") || "";
-  const m = sc.match(/truelysell_session=[^;]+/);
+  const m = sc.match(/crescent_session=[^;]+/);
   return { status: res.status, cookie: m ? m[0] : "", json: await res.json() };
 }
 

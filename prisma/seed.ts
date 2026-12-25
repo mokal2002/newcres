@@ -13,9 +13,9 @@ async function main() {
   const staffHash = await bcrypt.hash("Staff123!", 12);
 
   await prisma.user.upsert({
-    where: { email: "admin@truelysell.local" },
+    where: { email: "admin@crescent.local" },
     create: {
-      email: "admin@truelysell.local",
+      email: "admin@crescent.local",
       passwordHash: adminHash,
       name: "Platform Admin",
       firstName: "Platform",
@@ -28,9 +28,9 @@ async function main() {
   });
 
   const demoProvider = await prisma.user.upsert({
-    where: { email: "provider@truelysell.local" },
+    where: { email: "provider@crescent.local" },
     create: {
-      email: "provider@truelysell.local",
+      email: "provider@crescent.local",
       passwordHash: providerHash,
       name: "Crescent Demo Provider",
       firstName: "Crescent",
@@ -46,9 +46,9 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "customer@truelysell.local" },
+    where: { email: "customer@crescent.local" },
     create: {
-      email: "customer@truelysell.local",
+      email: "customer@crescent.local",
       passwordHash: customerHash,
       name: "Alex Customer",
       firstName: "Alex",

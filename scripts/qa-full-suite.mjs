@@ -29,7 +29,7 @@ async function login(email, password = (process.env.QA_SEED_PASSWORD || (() => {
     body: JSON.stringify({ email, password }),
   });
   const setCookie = res.headers.get("set-cookie") || "";
-  const match = setCookie.match(/truelysell_session=[^;]+/);
+  const match = setCookie.match(/crescent_session=[^;]+/);
   return { status: res.status, cookie: match ? match[0] : "", user: res.json?.user };
 }
 
@@ -53,7 +53,7 @@ async function main() {
   const unauthAdmin = await req("/api/admin/overview");
   record("Security/RBAC", "Unauthenticated /api/admin/overview -> 401", unauthAdmin.status === 401, `HTTP ${unauthAdmin.status}`);
 
-  const badJwt = await req("/api/admin/overview", {}, "truelysell_session=invalid.jwt.token");
+  const badJwt = await req("/api/admin/overview", {}, "crescent_session=invalid.jwt.token");
   record("Security/RBAC", "Invalid JWT cookie -> 401", badJwt.status === 401, `HTTP ${badJwt.status}`);
 
   const custAdmin = await req("/api/admin/overview", {}, cust1.cookie);

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 OUT_DIR="${1:-backups}"
-CONTAINER="${POSTGRES_CONTAINER:-truelysell-postgres}"
+CONTAINER="${POSTGRES_CONTAINER:-crescent-postgres}"
 DB_USER="${POSTGRES_USER:?POSTGRES_USER is required}"
 DB_NAME="${POSTGRES_DB:?POSTGRES_DB is required}"
 

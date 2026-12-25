@@ -35,8 +35,8 @@ async function login(email: string, password = QA_PASS) {
   const reqId = res.headers.get("x-request-id");
   assert.ok(reqId && reqId.length >= 8, "x-request-id header must be returned");
   const cookie = res.headers.get("set-cookie")?.split(";")[0] || "";
-  assert.ok(cookie.startsWith("truelysell_session="), "Session cookie missing");
-  const token = cookie.replace(/^truelysell_session=/, "");
+  assert.ok(cookie.startsWith("crescent_session="), "Session cookie missing");
+  const token = cookie.replace(/^crescent_session=/, "");
   const payload = await verifySessionToken(token);
   assert.ok(payload?.sid, "JWT must contain server session ID (sid)");
   const data = await res.json();
@@ -207,12 +207,12 @@ async function main() {
     {
       password: "SuperSecretPassword123",
       token: "eyJhbGciOiJIUzI1NiJ9.secret",
-      headers: { cookie: "truelysell_session=abc", authorization: "Bearer xyz" },
+      headers: { cookie: "crescent_session=abc", authorization: "Bearer xyz" },
     },
     "redaction_test"
   );
   assert.ok(!captured.includes("SuperSecretPassword123"));
-  assert.ok(!captured.includes("truelysell_session=abc"));
+  assert.ok(!captured.includes("crescent_session=abc"));
   assert.ok(!captured.includes("Bearer xyz"));
   assert.ok(captured.includes("[REDACTED]"));
   assert.equal(isErrorMonitoringEnabled(), Boolean(process.env.SENTRY_DSN || process.env.ERROR_MONITORING_DSN));

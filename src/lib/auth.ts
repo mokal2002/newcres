@@ -6,7 +6,7 @@ import { env } from "./env";
 import { createLogger, maskIpAddress } from "./logger";
 import type { UserRole } from "@prisma/client";
 
-const SESSION_COOKIE = "truelysell_session";
+const SESSION_COOKIE = "crescent_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const LAST_SEEN_THROTTLE_MS = 60_000;
 const log = createLogger("auth");

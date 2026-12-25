@@ -3,7 +3,7 @@ param(
   [string]$BackupFile,
   [string]$TargetDb = $env:POSTGRES_DB,
   [string]$DbUser = $env:POSTGRES_USER,
-  [string]$Container = "truelysell-postgres",
+  [string]$Container = "crescent-postgres",
   [switch]$ConfirmRestore,
   [switch]$AllowProduction
 )

@@ -2,7 +2,7 @@
 
 ## 1. Production Environment Variables
 Copy `.env.example` to `.env` and configure:
-- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (required by `docker-compose.yml`)
+- `POSTGRES_USER`, `CRESCENT_DB_PASSWORD`, `POSTGRES_DB` (required by `docker-compose.yml`)
 - `DATABASE_URL`: PostgreSQL connection string (`postgresql://USER:PASSWORD@HOST:5432/DB?schema=public`)
 - `AUTH_SECRET`: Cryptographically random 32+ character string (`openssl rand -base64 48`)
 - `NEXT_PUBLIC_APP_URL`: Public HTTPS origin (e.g., `https://crescent.yourdomain.com`)
@@ -57,7 +57,7 @@ Configure `SMTP_HOST`, `SMTP_PORT` (`587` STARTTLS or `465` SSL), `SMTP_USER`, `
 
 ## 6. Database Backup & Recovery
 - **Create Backup:** `.\scripts\backup-db.ps1` (or `./scripts/backup-db.sh` on Linux/macOS)
-- **Restore Backup (requires explicit target & confirmation):** `.\scripts\restore-db.ps1 -BackupFile backups\truelysell-YYYYMMDD-HHMMSS.sql -TargetDb <db> -DbUser <user>` (or `./scripts/restore-db.sh --file ... --target-db <db> --db-user <user>`)
+- **Restore Backup (requires explicit target & confirmation):** `.\scripts\restore-db.ps1 -BackupFile backups\crescent-YYYYMMDD-HHMMSS.sql -TargetDb <db> -DbUser <user>` (or `./scripts/restore-db.sh --file ... --target-db <db> --db-user <user>`)
 - See `docs/CRESCENT_BACKUP_RESTORE_SAFETY.md` and `docs/CRESCENT_DOCKER_STORAGE_AND_HEALTH.md` (including `uploads_data` volume backup).
 
 ## 7. Rollback Procedure
