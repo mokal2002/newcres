@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import cookieParser from "cookie-parser";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
@@ -13,6 +14,7 @@ async function bootstrap() {
     logger: ["error", "warn", "log"],
   });
 
+  app.use(cookieParser());
   app.setGlobalPrefix("api/v1");
   app.enableCors({
     origin: env.corsOrigins,

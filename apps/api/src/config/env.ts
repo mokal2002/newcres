@@ -8,6 +8,14 @@ const BaseApiEnvSchema = z.object({
   CORS_ORIGIN: z.string().optional(),
   AUTH_SECRET: z.string().optional(),
   TRUST_PROXY_HEADERS: z.string().optional(),
+  NEXT_PUBLIC_APP_URL: z.string().optional(),
+  APP_URL: z.string().optional(),
+  RESET_TOKEN_TTL_MINUTES: z.coerce.number().optional(),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
 });
 
 export interface ApiEnv {
@@ -18,6 +26,15 @@ export interface ApiEnv {
   corsOrigins: string[];
   enableSwagger: boolean;
   trustProxyHeaders: boolean;
+  authSecret: string;
+  appUrl: string;
+  resetTokenTtlMs: number;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpPass: string;
+  emailFrom: string;
+  isSmtpConfigured: boolean;
 }
 
 function parseCorsOrigins(raw: string): string[] {
@@ -83,6 +100,18 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
 
   const rawCors = data.CORS_ORIGIN?.trim() || "http://localhost:3000";
   const corsOrigins = parseCorsOrigins(rawCors);
+  const authSecret =
+    data.AUTH_SECRET && data.AUTH_SECRET.length > 0
+      ? data.AUTH_SECRET
+      : "dev-crescent-local-secret-key-32-chars-minimum";
+  const appUrl = (data.APP_URL || data.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const rawTtl = data.RESET_TOKEN_TTL_MINUTES ?? 30;
+  const safeTtlMins = Number.isFinite(rawTtl) && rawTtl >= 5 && rawTtl <= 120 ? rawTtl : 30;
+  const smtpHost = data.SMTP_HOST?.trim() || "";
+  const smtpPort = data.SMTP_PORT ?? 587;
+  const smtpUser = data.SMTP_USER?.trim() || "";
+  const smtpPass = data.SMTP_PASS || "";
+  const emailFrom = data.EMAIL_FROM?.trim() || "Crescent <noreply@crescent.local>";
 
   return {
     NODE_ENV: data.NODE_ENV,
@@ -92,5 +121,14 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
     corsOrigins,
     enableSwagger: !isProd,
     trustProxyHeaders: data.TRUST_PROXY_HEADERS === "true",
+    authSecret,
+    appUrl,
+    resetTokenTtlMs: safeTtlMins * 60 * 1000,
+    smtpHost,
+    smtpPort,
+    smtpUser,
+    smtpPass,
+    emailFrom,
+    isSmtpConfigured: Boolean(smtpHost && smtpUser && smtpPass),
   };
 }

@@ -9,5 +9,7 @@ module.exports = {
   },
   transform: {
     "^.+\\.tsx?$": ["ts-jest", { tsconfig: "<rootDir>/tsconfig.test.json" }],
+    "^.+\\.m?js$": ["ts-jest", { tsconfig: "<rootDir>/tsconfig.test.json" }],
   },
+  transformIgnorePatterns: ["/node_modules/(?!(jose)/)"],
 };
