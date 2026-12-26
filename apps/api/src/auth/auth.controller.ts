@@ -28,10 +28,12 @@ import {
 } from "./cookie.util";
 import { CurrentAuth } from "./decorators/current-auth.decorator";
 import { JwtSessionGuard } from "./guards/jwt-session.guard";
+import { OriginGuard } from "./guards/origin.guard";
 import { RateLimitService } from "./rate-limit.service";
 
 @ApiTags("auth")
 @Controller("auth")
+@UseGuards(OriginGuard)
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
@@ -87,7 +89,7 @@ export class AuthController {
       this.handleControllerError(
         res,
         err,
-        "Registration failed. Please try again.",
+        "Registration failed",
         "api.auth.register",
         req.requestId
       );

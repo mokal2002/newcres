@@ -4,6 +4,7 @@ import { MailModule } from "../mail/mail.module";
 import { AuthController } from "./auth.controller";
 import { AuthService, PRISMA_CLIENT } from "./auth.service";
 import { JwtSessionGuard } from "./guards/jwt-session.guard";
+import { OriginGuard } from "./guards/origin.guard";
 import { RolesGuard } from "./guards/roles.guard";
 import { RateLimitService } from "./rate-limit.service";
 
@@ -16,8 +17,9 @@ import { RateLimitService } from "./rate-limit.service";
     AuthService,
     RateLimitService,
     JwtSessionGuard,
+    OriginGuard,
     RolesGuard,
   ],
-  exports: [AuthService, RateLimitService, JwtSessionGuard, RolesGuard],
+  exports: [AuthService, RateLimitService, JwtSessionGuard, OriginGuard, RolesGuard],
 })
 export class AuthModule {}

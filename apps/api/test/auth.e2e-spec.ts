@@ -461,9 +461,46 @@ describe("NestJS AuthModule (e2e)", () => {
       .expect(401)
       .expect({ user: null });
 
-    // sid/sub mismatch -> 401 { user: null }
     const allSessions = [...db.sessions.values()];
     const session = allSessions[allSessions.length - 1];
+
+    // Wrong-secret JWT signature -> 401 { user: null }
+    const wrongSecretJwt = await new SignJWT({
+      email: "bob@crescent.local",
+      role: "CUSTOMER",
+      name: "Bob User",
+      sid: session.id,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(session.userId)
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode("wrong-secret-key-at-least-32-chars-long!"));
+
+    await request(app.getHttpServer())
+      .get("/api/v1/auth/me")
+      .set("Cookie", `crescent_session=${wrongSecretJwt}`)
+      .expect(401)
+      .expect({ user: null });
+
+    // Expired JWT -> 401 { user: null }
+    const expiredJwt = await new SignJWT({
+      email: "bob@crescent.local",
+      role: "CUSTOMER",
+      name: "Bob User",
+      sid: session.id,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(session.userId)
+      .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
+      .sign(new TextEncoder().encode(process.env.AUTH_SECRET));
+
+    await request(app.getHttpServer())
+      .get("/api/v1/auth/me")
+      .set("Cookie", `crescent_session=${expiredJwt}`)
+      .expect(401)
+      .expect({ user: null });
+
+    // sid/sub mismatch -> 401 { user: null }
     const mismatchJwt = await new SignJWT({
       email: "bob@crescent.local",
       role: "CUSTOMER",
@@ -479,6 +516,31 @@ describe("NestJS AuthModule (e2e)", () => {
       .set("Cookie", `crescent_session=${mismatchJwt}`)
       .expect(401)
       .expect({ user: null });
+
+    // Expired DB session -> 401 { user: null }
+    const origExpiresAt = session.expiresAt;
+    session.expiresAt = new Date(Date.now() - 1000);
+    await request(app.getHttpServer())
+      .get("/api/v1/auth/me")
+      .set("Cookie", cookie)
+      .expect(401)
+      .expect({ user: null });
+    session.expiresAt = origExpiresAt;
+
+    // Inactive user -> 401 on /me and 403 on /login
+    const bobUser = db.users.get(session.userId)!;
+    bobUser.isActive = false;
+    await request(app.getHttpServer())
+      .get("/api/v1/auth/me")
+      .set("Cookie", cookie)
+      .expect(401)
+      .expect({ user: null });
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("x-real-ip", "203.0.113.2")
+      .send({ email: "bob@crescent.local", password: "Password123!" })
+      .expect(403);
+    bobUser.isActive = true;
 
     // External DB revocation (simulating Next.js admin/staff route) takes effect immediately
     session.revokedAt = new Date();
@@ -758,5 +820,222 @@ describe("NestJS AuthModule (e2e)", () => {
       .send({ email: "rl@crescent.local", password: "wrong" })
       .expect(429);
     expect(rlBlocked.headers["retry-after"]).toBeDefined();
+  });
+
+  it("enforces cross-user session ownership and scope=all cookie clearing", async () => {
+    const reg1 = await request(app.getHttpServer())
+      .post("/api/v1/auth/register")
+      .set("x-real-ip", "203.0.113.11")
+      .send({
+        email: "u1@crescent.local",
+        password: "Password123!",
+        firstName: "User",
+        lastName: "One",
+      })
+      .expect(201);
+    const cookie1 = extractCookie(reg1);
+
+    const reg2 = await request(app.getHttpServer())
+      .post("/api/v1/auth/register")
+      .set("x-real-ip", "203.0.113.12")
+      .send({
+        email: "u2@crescent.local",
+        password: "Password123!",
+        firstName: "User",
+        lastName: "Two",
+      })
+      .expect(201);
+    const cookie2 = extractCookie(reg2);
+
+    const u2Sessions = await request(app.getHttpServer())
+      .get("/api/v1/auth/sessions")
+      .set("Cookie", cookie2)
+      .expect(200);
+    const u2SessionId = u2Sessions.body.currentSessionId as string;
+
+    // User 1 cannot revoke User 2's actual session
+    await request(app.getHttpServer())
+      .delete(`/api/v1/auth/sessions?id=${encodeURIComponent(u2SessionId)}`)
+      .set("Cookie", cookie1)
+      .expect(404);
+
+    // User 2's session remains active
+    await request(app.getHttpServer())
+      .get("/api/v1/auth/me")
+      .set("Cookie", cookie2)
+      .expect(200);
+
+    // User 1 revokes all own sessions -> cookie cleared
+    const delAll = await request(app.getHttpServer())
+      .delete("/api/v1/auth/sessions?scope=all")
+      .set("Cookie", cookie1)
+      .expect(200);
+    expect(delAll.body.ok).toBe(true);
+    const clearedHeader = (delAll.headers["set-cookie"] as unknown as string[])[0];
+    expect(clearedHeader).toContain("crescent_session=;");
+  });
+
+  it("handles concurrent password-reset requests atomically and tolerates email failures", async () => {
+    mockMail.sendEmail.mockRejectedValueOnce(new Error("SMTP connection refused"));
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/register")
+      .set("x-real-ip", "203.0.113.13")
+      .send({
+        email: "concurrent@crescent.local",
+        password: "Password123!",
+        firstName: "Conc",
+        lastName: "User",
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/forgot-password")
+      .set("x-real-ip", "203.0.113.13")
+      .send({ email: "concurrent@crescent.local" })
+      .expect(200);
+
+    const resetEmail = sentEmails.find((e) =>
+      e.subject.includes("Reset your Crescent password")
+    );
+    const rawToken = new URL(resetEmail!.url!).searchParams.get("token")!;
+
+    const [r1, r2] = await Promise.all([
+      request(app.getHttpServer())
+        .put("/api/v1/auth/forgot-password")
+        .set("x-real-ip", "203.0.113.13")
+        .send({ token: rawToken, password: "NewPassword111!" }),
+      request(app.getHttpServer())
+        .put("/api/v1/auth/forgot-password")
+        .set("x-real-ip", "203.0.113.13")
+        .send({ token: rawToken, password: "NewPassword222!" }),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([200, 400]);
+
+    // Mail failure on forgot-password still returns generic 200
+    mockMail.sendEmail.mockRejectedValueOnce(new Error("SMTP down"));
+    const forgotErr = await request(app.getHttpServer())
+      .post("/api/v1/auth/forgot-password")
+      .set("x-real-ip", "203.0.113.14")
+      .send({ email: "concurrent@crescent.local" })
+      .expect(200);
+    expect(forgotErr.body.message).toBe(
+      "If an account exists for that email, a password reset link has been sent."
+    );
+  });
+
+  it("enforces HTTP rate limits for register, forgot-password, reset-password, and login pre-JSON", async () => {
+    // Register IP limit: 10 allowed, 11th -> 429
+    for (let i = 0; i < 10; i++) {
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/register")
+        .set("x-real-ip", "203.0.113.80")
+        .send({
+          email: `reg-${i}@crescent.local`,
+          password: "Password123!",
+          firstName: "R",
+          lastName: `${i}`,
+        })
+        .expect(201);
+    }
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/register")
+      .set("x-real-ip", "203.0.113.80")
+      .send({
+        email: "reg-11@crescent.local",
+        password: "Password123!",
+        firstName: "R",
+        lastName: "11",
+      })
+      .expect(429);
+
+    // Forgot-password IP limit: 5 allowed, 6th -> 429
+    for (let i = 0; i < 5; i++) {
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/forgot-password")
+        .set("x-real-ip", "203.0.113.81")
+        .send({ email: `fp-${i}@crescent.local` })
+        .expect(200);
+    }
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/forgot-password")
+      .set("x-real-ip", "203.0.113.81")
+      .send({ email: "fp-6@crescent.local" })
+      .expect(429);
+
+    // Reset-password IP limit: 10 allowed, 11th -> 429
+    for (let i = 0; i < 10; i++) {
+      await request(app.getHttpServer())
+        .put("/api/v1/auth/forgot-password")
+        .set("x-real-ip", "203.0.113.82")
+        .send({ token: "invalid-token-value-12345", password: "Password123!" })
+        .expect(400);
+    }
+    await request(app.getHttpServer())
+      .put("/api/v1/auth/forgot-password")
+      .set("x-real-ip", "203.0.113.82")
+      .send({ token: "invalid-token-value-12345", password: "Password123!" })
+      .expect(429);
+
+    // Login pre-JSON IP limit: 100 allowed, 101st -> 429
+    for (let i = 0; i < 100; i++) {
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .set("x-real-ip", "203.0.113.83")
+        .send({ email: "bad", password: "" })
+        .expect(400);
+    }
+    const preJsonBlocked = await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("x-real-ip", "203.0.113.83")
+      .send({ email: "bad", password: "" })
+      .expect(429);
+    expect(preJsonBlocked.headers["retry-after"]).toBeDefined();
+  }, 30_000);
+
+  it("enforces Origin/Referer CSRF protection and returns clean { error } on malformed JSON", async () => {
+    // Untrusted Origin rejected
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/logout")
+      .set("Origin", "https://evil.example")
+      .expect(403)
+      .expect({ error: "Untrusted request origin." });
+
+    // Origin: null rejected
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/logout")
+      .set("Origin", "null")
+      .expect(403)
+      .expect({ error: "Untrusted request origin." });
+
+    // Trusted Origin allowed
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/logout")
+      .set("Origin", "http://localhost:3000")
+      .expect(200)
+      .expect({ ok: true });
+
+    // Absent Origin + untrusted Referer rejected
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/logout")
+      .set("Referer", "https://evil.example/csrf")
+      .expect(403)
+      .expect({ error: "Untrusted request referer." });
+
+    // Absent Origin + trusted Referer allowed
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/logout")
+      .set("Referer", "http://localhost:3000/dashboard")
+      .expect(200)
+      .expect({ ok: true });
+
+    // Malformed JSON returns { error } without parser internals
+    const badJson = await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("Content-Type", "application/json")
+      .send("{bad json")
+      .expect(400);
+    expect(badJson.body).toEqual({ error: "Invalid JSON request body." });
   });
 });
