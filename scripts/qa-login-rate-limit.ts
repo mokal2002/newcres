@@ -223,6 +223,7 @@ async function runUnitTests() {
 }
 
 async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
+  const origin = new URL(baseUrl).origin;
   const userA = process.env.QA_USER_A || "qa-customer-1@crescent.local";
   const userB = process.env.QA_USER_B || "qa-provider-a@crescent.local";
   const validPass = process.env.QA_SEED_PASSWORD;
@@ -232,7 +233,7 @@ async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
   async function postLogin(email: string, password: string, headers: Record<string, string> = {}) {
     return fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { "Content-Type": "application/json", Origin: origin, ...headers },
       body: JSON.stringify({ email, password }),
     });
   }
@@ -338,14 +339,14 @@ async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
     for (let i = 1; i <= 100; i++) {
       const r: Response = await fetch(`${baseUrl}/api/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...ip8 },
+        headers: { "Content-Type": "application/json", Origin: origin, ...ip8 },
         body: "{}",
       });
       assert.equal(r.status, 400, `Request #${i} under 100/min should reach validation (400)`);
     }
     const req101 = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...ip8 },
+      headers: { "Content-Type": "application/json", Origin: origin, ...ip8 },
       body: "{}",
     });
     assert.equal(req101.status, 429, "101st request from same IP in 1m must return 429");
@@ -356,7 +357,7 @@ async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
     for (let i = 1; i <= 105; i++) {
       const r: Response = await fetch(`${baseUrl}/api/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Origin: origin },
         body: "{}",
       });
       assert.equal(r.status, 400, `Dev unknown IP must skip loose per-IP limit (attempt ${i})`);
@@ -377,20 +378,20 @@ async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
     for (let i = 1; i <= 5; i++) {
       const r: Response = await fetch(`${baseUrl}/api/auth/forgot-password`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Origin: origin },
         body: JSON.stringify({ token: "dev-token-alpha-12345", password: validPass }),
       });
       assert.equal(r.status, 400);
     }
     const tok429 = await fetch(`${baseUrl}/api/auth/forgot-password`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Origin: origin },
       body: JSON.stringify({ token: "dev-token-alpha-12345", password: validPass }),
     });
     assert.equal(tok429.status, 429);
     const diffTok = await fetch(`${baseUrl}/api/auth/forgot-password`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Origin: origin },
       body: JSON.stringify({ token: "dev-token-beta-67890", password: validPass }),
     });
     assert.equal(diffTok.status, 400);
@@ -399,6 +400,7 @@ async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
 }
 
 async function runStagingNginxTests(baseUrl: string) {
+  const origin = new URL(baseUrl).origin;
   const userB = process.env.QA_USER_B || "qa-customer-2@crescent.local";
   const userC = process.env.QA_USER_C || "qa-customer-3@crescent.local";
   const validPass = process.env.QA_SEED_PASSWORD;
@@ -408,7 +410,7 @@ async function runStagingNginxTests(baseUrl: string) {
   async function postLogin(email: string, password: string, headers: Record<string, string> = {}) {
     return fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { "Content-Type": "application/json", Origin: origin, ...headers },
       body: JSON.stringify({ email, password }),
     });
   }

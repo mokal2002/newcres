@@ -10,6 +10,7 @@ import { isErrorMonitoringEnabled } from "../src/lib/error-monitoring";
 
 const prisma = new PrismaClient();
 const BASE = process.env.QA_BASE_URL || process.env.BASE_URL || "http://localhost:3000";
+const ORIGIN = new URL(BASE).origin;
 
 function loadQaPassword(): string {
   if (process.env.QA_SEED_PASSWORD) return process.env.QA_SEED_PASSWORD;
@@ -28,7 +29,7 @@ const pass = (msg: string) => console.log(`[PASS] ${msg}`);
 async function login(email: string, password = QA_PASS) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ email, password }),
   });
   assert.equal(res.status, 200, `Login failed for ${email}`);
@@ -77,7 +78,7 @@ async function main() {
   );
   const idorRevoke = await fetch(`${BASE}/api/auth/sessions?id=${encodeURIComponent(cust1a.sid)}`, {
     method: "DELETE",
-    headers: { Cookie: cust2.cookie },
+    headers: { Cookie: cust2.cookie, Origin: ORIGIN },
   });
   assert.equal(idorRevoke.status, 404, "Revoking another user's session must return 404");
   pass("Cross-user session inspection and revocation blocked");
@@ -85,7 +86,7 @@ async function main() {
   // 4. Logout revokes DB session and previously copied JWT fails immediately
   const logoutRes = await fetch(`${BASE}/api/auth/logout`, {
     method: "POST",
-    headers: { Cookie: cust1a.cookie },
+    headers: { Cookie: cust1a.cookie, Origin: ORIGIN },
   });
   assert.equal(logoutRes.status, 200);
   const revokedRow = await prisma.session.findUnique({ where: { id: cust1a.sid } });
@@ -110,7 +111,7 @@ async function main() {
   const tempPass = "TempSessionPass!2026";
   const cpRes = await fetch(`${BASE}/api/auth/change-password`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cust1c.cookie },
+    headers: { "Content-Type": "application/json", Cookie: cust1c.cookie, Origin: ORIGIN },
     body: JSON.stringify({ currentPassword: QA_PASS, newPassword: tempPass }),
   });
   assert.equal(cpRes.status, 200);
@@ -134,7 +135,7 @@ async function main() {
   });
   const resetRes = await fetch(`${BASE}/api/auth/forgot-password`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ token: resetToken, password: QA_PASS }),
   });
   assert.equal(resetRes.status, 200);
@@ -148,7 +149,7 @@ async function main() {
   const cust2b = await login("qa-customer-2@crescent.local");
   const suspRes = await fetch(`${BASE}/api/admin/users`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+    headers: { "Content-Type": "application/json", Cookie: admin.cookie, Origin: ORIGIN },
     body: JSON.stringify({ userId: cust2b.user.id, isActive: false }),
   });
   assert.equal(suspRes.status, 200);
@@ -159,7 +160,7 @@ async function main() {
   // Restore cust2 active status
   await fetch(`${BASE}/api/admin/users`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+    headers: { "Content-Type": "application/json", Cookie: admin.cookie, Origin: ORIGIN },
     body: JSON.stringify({ userId: cust2b.user.id, isActive: true }),
   });
   pass("Admin account suspension revokes active sessions and blocks access (401)");
@@ -176,14 +177,14 @@ async function main() {
 
   const adminCleanupBlocked = await fetch(`${BASE}/api/admin/system`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+    headers: { "Content-Type": "application/json", Cookie: admin.cookie, Origin: ORIGIN },
     body: JSON.stringify({ kind: "cleanup-sessions", limit: 10 }),
   });
   assert.equal(adminCleanupBlocked.status, 403, "ADMIN must be blocked from SUPER_ADMIN cleanup");
 
   const saCleanup = await fetch(`${BASE}/api/admin/system`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: superAdmin.cookie },
+    headers: { "Content-Type": "application/json", Cookie: superAdmin.cookie, Origin: ORIGIN },
     body: JSON.stringify({ kind: "cleanup-sessions", limit: 10 }),
   });
   assert.equal(saCleanup.status, 200);
