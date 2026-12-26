@@ -6,6 +6,7 @@ import {
   getClientIpFromHeaders,
   getLoginBucketForTesting,
   getRateLimitKeysForTesting,
+  getRateLimitStoreSize,
   hashRateLimitIdentifier,
   LOGIN_ACCOUNT_LIMIT,
   LOGIN_IP_LIMIT,
@@ -143,6 +144,34 @@ async function runUnitTests() {
       { failures: 1, pending: 0 }
     );
     pass("Unit 2c: Expired-window requests cannot mutate newer window");
+
+    // 2d. Blocked IP does not create new account buckets for new emails
+    clearRateLimitStore();
+    const blockedIp = "198.51.100.6";
+    for (let i = 1; i <= LOGIN_IP_LIMIT; i++) {
+      const r = reserveLoginAttempt({
+        email: `block-seed-${i}@crescent.local`,
+        ip: blockedIp,
+        now: t0 + i,
+      });
+      assert.equal(r.allowed, true);
+      r.recordFailure();
+    }
+    const sizeAfterBlock = getRateLimitStoreSize();
+    for (let i = 1; i <= 50; i++) {
+      const blockedReq = reserveLoginAttempt({
+        email: `new-spray-email-${i}@crescent.local`,
+        ip: blockedIp,
+        now: t0 + 100 + i,
+      });
+      assert.equal(blockedReq.allowed, false);
+    }
+    assert.equal(
+      getRateLimitStoreSize(),
+      sizeAfterBlock,
+      "Blocked requests from an already-limited IP must not grow the store"
+    );
+    pass("Unit 2d: Blocked IP does not create new account buckets");
 
     // 3. Server error slot release
     clearRateLimitStore();

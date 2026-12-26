@@ -168,28 +168,21 @@ function computeLoginDelayMs(attemptCount: number): number {
   return LOGIN_MAX_DELAY_MS;
 }
 
-function getOrCreateActiveBucket(
+function getActiveBucket(
   loginStore: Map<string, LoginBucketEntry>,
   key: string,
   now: number
-): LoginBucketEntry {
+): LoginBucketEntry | null {
   const existing = loginStore.get(key);
-  if (existing && existing.resetAt > now) {
-    return existing;
-  }
-  const fresh: LoginBucketEntry = {
-    failures: 0,
-    pending: 0,
-    resetAt: now + LOGIN_WINDOW_MS,
-  };
-  loginStore.set(key, fresh);
-  return fresh;
+  return existing && existing.resetAt > now ? existing : null;
 }
 
 /**
  * Atomically checks and reserves a pending login slot before async password verification.
  * Keeps committed `failures` and in-flight `pending` attempts separately and checks limits
  * against `failures + pending`.
+ * - Reads existing account & IP buckets and checks both limits BEFORE creating either bucket,
+ *   so blocked requests never add new entries.
  * - Per-account-and-IP (or per-account in dev/test when IP is unknown): 5 failures allowed, 6th returns 429.
  * - Per-IP (when IP is known): 25 failures allowed, 26th returns 429.
  * - On failure: moves this attempt's pending slot to `failures` if still in the same window.
@@ -219,15 +212,18 @@ export function reserveLoginAttempt(params: {
     : `login:acct:${emailHmac}`;
   const ipKey = params.ip ? `login:ip:${params.ip}` : null;
 
-  const acctEntry = getOrCreateActiveBucket(loginStore, acctKey, now);
-  if (acctEntry.failures + acctEntry.pending >= LOGIN_ACCOUNT_LIMIT) {
+  const existingAcct = getActiveBucket(loginStore, acctKey, now);
+  if (
+    existingAcct &&
+    existingAcct.failures + existingAcct.pending >= LOGIN_ACCOUNT_LIMIT
+  ) {
     rlLog.warn(
       { event: "rate_limit_exceeded", bucket: "login_acct", limit: LOGIN_ACCOUNT_LIMIT },
       "Login account rate limit exceeded"
     );
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((acctEntry.resetAt - now) / 1000)),
+      retryAfterSeconds: Math.max(1, Math.ceil((existingAcct.resetAt - now) / 1000)),
       delayMs: 0,
       recordFailure: () => {},
       commitSuccess: () => {},
@@ -235,20 +231,44 @@ export function reserveLoginAttempt(params: {
     };
   }
 
-  const ipEntry = ipKey ? getOrCreateActiveBucket(loginStore, ipKey, now) : null;
-  if (ipEntry && ipEntry.failures + ipEntry.pending >= LOGIN_IP_LIMIT) {
+  const existingIp = ipKey ? getActiveBucket(loginStore, ipKey, now) : null;
+  if (
+    existingIp &&
+    existingIp.failures + existingIp.pending >= LOGIN_IP_LIMIT
+  ) {
     rlLog.warn(
       { event: "rate_limit_exceeded", bucket: "login_ip", limit: LOGIN_IP_LIMIT },
       "Login IP rate limit exceeded"
     );
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((ipEntry.resetAt - now) / 1000)),
+      retryAfterSeconds: Math.max(1, Math.ceil((existingIp.resetAt - now) / 1000)),
       delayMs: 0,
       recordFailure: () => {},
       commitSuccess: () => {},
       release: () => {},
     };
+  }
+
+  const acctEntry: LoginBucketEntry = existingAcct ?? {
+    failures: 0,
+    pending: 0,
+    resetAt: now + LOGIN_WINDOW_MS,
+  };
+  if (!existingAcct) {
+    loginStore.set(acctKey, acctEntry);
+  }
+
+  let ipEntry: LoginBucketEntry | null = null;
+  if (ipKey) {
+    ipEntry = existingIp ?? {
+      failures: 0,
+      pending: 0,
+      resetAt: now + LOGIN_WINDOW_MS,
+    };
+    if (!existingIp) {
+      loginStore.set(ipKey, ipEntry);
+    }
   }
 
   acctEntry.pending += 1;
