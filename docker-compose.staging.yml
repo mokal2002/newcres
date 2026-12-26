@@ -78,6 +78,38 @@ services:
       retries: 3
       start_period: 15s
 
+  api-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: crescent-api-staging
+    restart: unless-stopped
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+    env_file:
+      - .env.staging
+    environment:
+      NODE_ENV: production
+      API_PORT: "4000"
+      NEXT_PUBLIC_APP_URL: http://localhost:3001
+      CORS_ORIGIN: http://localhost:3001
+      TRUST_PROXY_HEADERS: "true"
+    expose:
+      - "4000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   proxy-staging:
     image: nginx:1.27-alpine
     container_name: crescent-proxy-staging

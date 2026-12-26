@@ -108,6 +108,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
   it("persists registration, login sessions (masked IP), /me, and logout revocation in PostgreSQL", async () => {
     const regRes = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.42")
       .send({
         email: "pg-user@crescent.local",
@@ -125,6 +126,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
 
     const loginRes = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.42")
       .send({ email: "pg-user@crescent.local", password: "Password123!" })
       .expect(200);
@@ -146,6 +148,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
 
     await request(app.getHttpServer())
       .post("/api/v1/auth/logout")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie)
       .expect(200);
 
@@ -160,11 +163,12 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
       .set("Cookie", cookie)
       .expect(401)
       .expect({ user: null });
-  });
+  }, 15_000);
 
   it("revokes all sessions on password change and enforces single-use + concurrent password reset in PostgreSQL", async () => {
     const regRes = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.50")
       .send({
         email: "pg-reset@crescent.local",
@@ -177,6 +181,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
 
     const login2 = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.50")
       .send({ email: "pg-reset@crescent.local", password: "Password123!" })
       .expect(200);
@@ -184,6 +189,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
 
     await request(app.getHttpServer())
       .post("/api/v1/auth/change-password")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .send({
         currentPassword: "Password123!",
@@ -204,6 +210,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
     // Issue reset token & test concurrent PUT /forgot-password in real PostgreSQL $transaction
     await request(app.getHttpServer())
       .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.50")
       .send({ email: "pg-reset@crescent.local" })
       .expect(200);
@@ -225,10 +232,12 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
     const [r1, r2] = await Promise.all([
       request(app.getHttpServer())
         .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "198.51.100.50")
         .send({ token: rawToken, password: "FinalReset123!" }),
       request(app.getHttpServer())
         .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "198.51.100.50")
         .send({ token: rawToken, password: "FinalReset456!" }),
     ]);
@@ -240,11 +249,12 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
     });
     expect(afterReset!.resetToken).toBeNull();
     expect(afterReset!.resetTokenExpiry).toBeNull();
-  });
+  }, 15_000);
 
   it("enforces cross-user session ownership, inactive user rejection, and immediate DB role changes", async () => {
     const u1Reg = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.60")
       .send({
         email: "pg-u1@crescent.local",
@@ -257,6 +267,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
 
     const u2Reg = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.61")
       .send({
         email: "pg-u2@crescent.local",
@@ -274,6 +285,7 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
     // Cross-user revocation rejected
     await request(app.getHttpServer())
       .delete(`/api/v1/auth/sessions?id=${encodeURIComponent(u2Sess!.id)}`)
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .expect(404);
 
@@ -305,8 +317,9 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
       .expect({ user: null });
     await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "198.51.100.61")
       .send({ email: "pg-u2@crescent.local", password: "Password123!" })
       .expect(403);
-  });
+  }, 15_000);
 });

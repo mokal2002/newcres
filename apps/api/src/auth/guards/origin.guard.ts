@@ -9,18 +9,17 @@ import { AuthApiException, type AuthRequest } from "../auth.types";
 const MUTATION_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
 /**
- * Validates Origin / Referer on state-changing auth requests against the
- * configured trusted-origin allowlist (CORS_ORIGIN).
+ * Enforces Origin / Referer validation on state-changing auth requests against
+ * the configured trusted-origin allowlist (CORS_ORIGIN).
  *
  * Policy:
  * - Safe methods (GET, HEAD, OPTIONS) are not restricted.
  * - If Origin is present (including "null"), its exact parsed origin
- *   (scheme + hostname + port) must be in the trusted allowlist.
- * - If Origin is absent and Referer is present, Referer's parsed origin
- *   must be in the trusted allowlist.
- * - If both Origin and Referer are absent (non-browser API/CLI/test clients),
- *   the request is allowed; browsers send Origin on fetch/XHR mutations and
- *   SameSite=Lax blocks cross-site credentialed mutations.
+ *   (scheme + hostname + port) must be in CORS_ORIGIN.
+ * - If Origin is absent and Referer is present, Referer's exact parsed origin
+ *   must be in CORS_ORIGIN.
+ * - If both Origin and Referer are absent, reject with 403
+ *   `{ error: "Missing request origin." }`.
  */
 @Injectable()
 export class OriginGuard implements CanActivate {
@@ -59,6 +58,6 @@ export class OriginGuard implements CanActivate {
       return true;
     }
 
-    return true;
+    throw new AuthApiException("Missing request origin.", 403);
   }
 }

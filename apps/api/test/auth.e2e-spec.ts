@@ -383,6 +383,7 @@ describe("NestJS AuthModule (e2e)", () => {
   it("registers user, issues HttpOnly cookie, and rejects duplicate/invalid payloads", async () => {
     const bad = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.1")
       .send({ email: "bad", password: "123", firstName: "", lastName: "" })
       .expect(400);
@@ -390,6 +391,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     const ok = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.1")
       .send({
         email: "Alice@Crescent.Local",
@@ -411,6 +413,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     const dup = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.1")
       .send({
         email: "alice@crescent.local",
@@ -425,6 +428,7 @@ describe("NestJS AuthModule (e2e)", () => {
   it("returns 200 { user } for valid session and 401 { user: null } for missing/invalid/revoked/expired/mismatch", async () => {
     await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.2")
       .send({
         email: "bob@crescent.local",
@@ -436,6 +440,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     const loginRes = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.2")
       .send({ email: "bob@crescent.local", password: "Password123!" })
       .expect(200);
@@ -537,6 +542,7 @@ describe("NestJS AuthModule (e2e)", () => {
       .expect({ user: null });
     await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.2")
       .send({ email: "bob@crescent.local", password: "Password123!" })
       .expect(403);
@@ -555,6 +561,7 @@ describe("NestJS AuthModule (e2e)", () => {
   it("authorizes roles from PostgreSQL rather than stale JWT claims", async () => {
     const reg = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.3")
       .send({
         email: "rbac@crescent.local",
@@ -591,6 +598,7 @@ describe("NestJS AuthModule (e2e)", () => {
   it("supports profile PIN normalization, password change revocation, and session management", async () => {
     const reg = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.4")
       .send({
         email: "prof@crescent.local",
@@ -603,6 +611,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     const login2 = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.4")
       .send({ email: "prof@crescent.local", password: "Password123!" })
       .expect(200);
@@ -611,6 +620,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Invalid PIN rejected
     await request(app.getHttpServer())
       .patch("/api/v1/auth/me")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .send({ servicePinCodes: ["012345"] })
       .expect(400);
@@ -618,6 +628,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Valid PIN normalized & name recomputed
     const patchRes = await request(app.getHttpServer())
       .patch("/api/v1/auth/me")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .send({
         firstName: "New",
@@ -642,12 +653,14 @@ describe("NestJS AuthModule (e2e)", () => {
     // Ownership check on DELETE /sessions?id=unknown -> 404
     await request(app.getHttpServer())
       .delete("/api/v1/auth/sessions?id=nonexistent_sess")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .expect(404);
 
     // Revoke other sessions -> keeps cookie1 valid, revokes cookie2
     const delOthers = await request(app.getHttpServer())
       .delete("/api/v1/auth/sessions?scope=others")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .expect(200);
     expect(delOthers.body).toEqual({ ok: true, revokedCount: 1 });
@@ -664,6 +677,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Change password with wrong current password -> 400
     await request(app.getHttpServer())
       .post("/api/v1/auth/change-password")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .send({ currentPassword: "wrong", newPassword: "NewPassword123!" })
       .expect(400);
@@ -671,6 +685,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Change password -> revokes all sessions & clears cookie
     const chgRes = await request(app.getHttpServer())
       .post("/api/v1/auth/change-password")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .send({
         currentPassword: "Password123!",
@@ -689,6 +704,7 @@ describe("NestJS AuthModule (e2e)", () => {
   it("handles forgot-password generic responses, hashed single-use reset tokens, and logout", async () => {
     await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.5")
       .send({
         email: "reset@crescent.local",
@@ -701,6 +717,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Nonexistent email returns identical generic message
     const unknownRes = await request(app.getHttpServer())
       .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.5")
       .send({ email: "nobody@crescent.local" })
       .expect(200);
@@ -711,6 +728,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Existing email sends link and stores SHA-256 hash (not raw token)
     await request(app.getHttpServer())
       .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.5")
       .send({ email: "reset@crescent.local" })
       .expect(200);
@@ -732,6 +750,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Complete reset once -> 200
     await request(app.getHttpServer())
       .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.5")
       .send({ token: rawToken, password: "BrandNewPassword123!" })
       .expect(200);
@@ -739,6 +758,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Replay same token -> 400
     await request(app.getHttpServer())
       .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.5")
       .send({ token: rawToken, password: "AnotherPassword123!" })
       .expect(400);
@@ -746,6 +766,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Login with new password then logout
     const loginRes = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.5")
       .send({ email: "reset@crescent.local", password: "BrandNewPassword123!" })
       .expect(200);
@@ -753,6 +774,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     await request(app.getHttpServer())
       .post("/api/v1/auth/logout")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie)
       .expect(200)
       .expect({ ok: true });
@@ -768,6 +790,7 @@ describe("NestJS AuthModule (e2e)", () => {
     db.forceNextUserLookupError = true;
     const errRes = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.6")
       .send({ email: "crash@crescent.local", password: "Password123!" })
       .expect(500);
@@ -781,12 +804,14 @@ describe("NestJS AuthModule (e2e)", () => {
       process.env.CORS_ORIGIN = "https://crescent.local";
       await request(app.getHttpServer())
         .post("/api/v1/auth/login")
+        .set("Origin", "https://crescent.local")
         .send({ email: "prod@crescent.local", password: "Password123!" })
         .expect(403)
         .expect({ error: "Client IP could not be verified." });
 
       const prodReg = await request(app.getHttpServer())
         .post("/api/v1/auth/register")
+        .set("Origin", "https://crescent.local")
         .set("x-real-ip", "203.0.113.9")
         .send({
           email: "prodok@crescent.local",
@@ -810,12 +835,14 @@ describe("NestJS AuthModule (e2e)", () => {
     for (let i = 0; i < 5; i++) {
       await request(app.getHttpServer())
         .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.77")
         .send({ email: "rl@crescent.local", password: "wrong" })
         .expect(401);
     }
     const rlBlocked = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.77")
       .send({ email: "rl@crescent.local", password: "wrong" })
       .expect(429);
@@ -825,6 +852,7 @@ describe("NestJS AuthModule (e2e)", () => {
   it("enforces cross-user session ownership and scope=all cookie clearing", async () => {
     const reg1 = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.11")
       .send({
         email: "u1@crescent.local",
@@ -837,6 +865,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     const reg2 = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.12")
       .send({
         email: "u2@crescent.local",
@@ -856,6 +885,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // User 1 cannot revoke User 2's actual session
     await request(app.getHttpServer())
       .delete(`/api/v1/auth/sessions?id=${encodeURIComponent(u2SessionId)}`)
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .expect(404);
 
@@ -868,6 +898,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // User 1 revokes all own sessions -> cookie cleared
     const delAll = await request(app.getHttpServer())
       .delete("/api/v1/auth/sessions?scope=all")
+      .set("Origin", "http://localhost:3000")
       .set("Cookie", cookie1)
       .expect(200);
     expect(delAll.body.ok).toBe(true);
@@ -879,6 +910,7 @@ describe("NestJS AuthModule (e2e)", () => {
     mockMail.sendEmail.mockRejectedValueOnce(new Error("SMTP connection refused"));
     await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.13")
       .send({
         email: "concurrent@crescent.local",
@@ -890,6 +922,7 @@ describe("NestJS AuthModule (e2e)", () => {
 
     await request(app.getHttpServer())
       .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.13")
       .send({ email: "concurrent@crescent.local" })
       .expect(200);
@@ -902,10 +935,12 @@ describe("NestJS AuthModule (e2e)", () => {
     const [r1, r2] = await Promise.all([
       request(app.getHttpServer())
         .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.13")
         .send({ token: rawToken, password: "NewPassword111!" }),
       request(app.getHttpServer())
         .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.13")
         .send({ token: rawToken, password: "NewPassword222!" }),
     ]);
@@ -917,6 +952,7 @@ describe("NestJS AuthModule (e2e)", () => {
     mockMail.sendEmail.mockRejectedValueOnce(new Error("SMTP down"));
     const forgotErr = await request(app.getHttpServer())
       .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.14")
       .send({ email: "concurrent@crescent.local" })
       .expect(200);
@@ -930,6 +966,7 @@ describe("NestJS AuthModule (e2e)", () => {
     for (let i = 0; i < 10; i++) {
       await request(app.getHttpServer())
         .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.80")
         .send({
           email: `reg-${i}@crescent.local`,
@@ -941,6 +978,7 @@ describe("NestJS AuthModule (e2e)", () => {
     }
     await request(app.getHttpServer())
       .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.80")
       .send({
         email: "reg-11@crescent.local",
@@ -954,12 +992,14 @@ describe("NestJS AuthModule (e2e)", () => {
     for (let i = 0; i < 5; i++) {
       await request(app.getHttpServer())
         .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.81")
         .send({ email: `fp-${i}@crescent.local` })
         .expect(200);
     }
     await request(app.getHttpServer())
       .post("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.81")
       .send({ email: "fp-6@crescent.local" })
       .expect(429);
@@ -968,12 +1008,14 @@ describe("NestJS AuthModule (e2e)", () => {
     for (let i = 0; i < 10; i++) {
       await request(app.getHttpServer())
         .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.82")
         .send({ token: "invalid-token-value-12345", password: "Password123!" })
         .expect(400);
     }
     await request(app.getHttpServer())
       .put("/api/v1/auth/forgot-password")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.82")
       .send({ token: "invalid-token-value-12345", password: "Password123!" })
       .expect(429);
@@ -982,12 +1024,14 @@ describe("NestJS AuthModule (e2e)", () => {
     for (let i = 0; i < 100; i++) {
       await request(app.getHttpServer())
         .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
         .set("x-real-ip", "203.0.113.83")
         .send({ email: "bad", password: "" })
         .expect(400);
     }
     const preJsonBlocked = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("x-real-ip", "203.0.113.83")
       .send({ email: "bad", password: "" })
       .expect(429);
@@ -995,6 +1039,19 @@ describe("NestJS AuthModule (e2e)", () => {
   }, 30_000);
 
   it("enforces Origin/Referer CSRF protection and returns clean { error } on malformed JSON", async () => {
+    // Missing both Origin and Referer rejected on mutation
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/logout")
+      .expect(403)
+      .expect({ error: "Missing request origin." });
+
+    // Safe GET method is not restricted by OriginGuard even with untrusted/missing Origin
+    await request(app.getHttpServer())
+      .get("/api/v1/auth/me")
+      .set("Origin", "https://evil.example")
+      .expect(401)
+      .expect({ user: null });
+
     // Untrusted Origin rejected
     await request(app.getHttpServer())
       .post("/api/v1/auth/logout")
@@ -1033,6 +1090,7 @@ describe("NestJS AuthModule (e2e)", () => {
     // Malformed JSON returns { error } without parser internals
     const badJson = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
+      .set("Origin", "http://localhost:3000")
       .set("Content-Type", "application/json")
       .send("{bad json")
       .expect(400);
