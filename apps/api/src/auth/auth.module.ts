@@ -20,6 +20,13 @@ import { RateLimitService } from "./rate-limit.service";
     OriginGuard,
     RolesGuard,
   ],
-  exports: [AuthService, RateLimitService, JwtSessionGuard, OriginGuard, RolesGuard],
+  exports: [
+    PRISMA_CLIENT,
+    AuthService,
+    RateLimitService,
+    JwtSessionGuard,
+    OriginGuard,
+    RolesGuard,
+  ],
 })
 export class AuthModule {}

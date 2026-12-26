@@ -90,14 +90,16 @@ describeIfDb("NestJS AuthModule — Real PostgreSQL Integration (e2e)", () => {
   beforeEach(async () => {
     rateLimit.clear();
     sentEmails.length = 0;
-    await prisma.session.deleteMany({});
-    await prisma.user.deleteMany({});
+    await prisma.user.deleteMany({
+      where: { email: { startsWith: "pg-" } },
+    });
   });
 
   afterAll(async () => {
     if (prisma) {
-      await prisma.session.deleteMany({});
-      await prisma.user.deleteMany({});
+      await prisma.user.deleteMany({
+        where: { email: { startsWith: "pg-" } },
+      });
       await prisma.$disconnect();
     }
     if (app) {
