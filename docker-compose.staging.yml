@@ -3,16 +3,14 @@ services:
     image: postgres:16-alpine
     container_name: crescent-postgres-staging
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: crescent_staging
-      POSTGRES_PASSWORD: crescent_staging_secret
-      POSTGRES_DB: crescent_staging
+    env_file:
+      - .env.staging
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_staging_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U crescent_staging"]
+      test: ["CMD-SHELL", "pg_isready -U crescent_staging -d crescent_staging"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -30,11 +28,55 @@ services:
       - .env.staging
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://crescent_staging:crescent_staging_secret@postgres-staging:5432/crescent_staging?schema=public
       NEXT_PUBLIC_APP_URL: http://localhost:3001
       TRUST_PROXY_HEADERS: "true"
+      MEDIA_STORAGE_DRIVER: local
     expose:
       - "3000"
+    volumes:
+      - staging_uploads:/app/storage
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  worker-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crescent-worker-staging
+    restart: unless-stopped
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+    command: ["node", "dist-worker/scripts/notification-worker.js"]
+    env_file:
+      - .env.staging
+    environment:
+      NODE_ENV: production
+      OUTBOX_POLL_INTERVAL_MS: "5000"
+      OUTBOX_BATCH_SIZE: "25"
+      WORKER_HEARTBEAT_FILE: /tmp/crescent-worker-heartbeat
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const s=require('fs').statSync('/tmp/crescent-worker-heartbeat');process.exit(Date.now()-s.mtimeMs<60000?0:1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   proxy-staging:
     image: nginx:1.27-alpine
@@ -49,3 +91,4 @@ services:
 
 volumes:
   postgres_staging_data:
+  staging_uploads:

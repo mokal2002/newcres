@@ -222,7 +222,7 @@ async function runUnitTests() {
   }
 }
 
-async function runHttpTests(mode: "prod" | "dev", baseUrl: string) {
+async function runHttpTests(mode: "prod" | "dev" | "staging", baseUrl: string) {
   const userA = process.env.QA_USER_A || "qa-customer-1@crescent.local";
   const userB = process.env.QA_USER_B || "qa-provider-a@crescent.local";
   const validPass = process.env.QA_SEED_PASSWORD;
@@ -398,15 +398,73 @@ async function runHttpTests(mode: "prod" | "dev", baseUrl: string) {
   }
 }
 
+async function runStagingNginxTests(baseUrl: string) {
+  const userB = process.env.QA_USER_B || "qa-customer-2@crescent.local";
+  const userC = process.env.QA_USER_C || "qa-customer-3@crescent.local";
+  const validPass = process.env.QA_SEED_PASSWORD;
+  assert.ok(validPass, "QA_SEED_PASSWORD must be set for staging rate-limit tests");
+  const wrongPass = "WrongPassword!999";
+
+  async function postLogin(email: string, password: string, headers: Record<string, string> = {}) {
+    return fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ email, password }),
+    });
+  }
+
+  // 1. Spoofed forwarded headers are overwritten by Nginx (login still succeeds using real client IP)
+  const spoofAttempt = await postLogin(userB, validPass, {
+    "x-real-ip": "198.51.100.251",
+    "x-forwarded-for": "198.51.100.250",
+  });
+  assert.equal(spoofAttempt.status, 200, "Staging login through Nginx must succeed");
+  pass("HTTP Staging 1: Login through Nginx succeeds with spoofed headers ignored/overwritten");
+
+  // 2. Per-account isolation on the actual shared staging client IP (using synthetic email)
+  const isolatedEmail = `staging-rl-${Date.now()}@crescent.local`;
+  for (let i = 1; i <= LOGIN_ACCOUNT_LIMIT; i++) {
+    const r = await postLogin(isolatedEmail, wrongPass);
+    assert.equal(r.status, 401, `Expected 401 on failure ${i}, got ${r.status}`);
+  }
+  const blocked = await postLogin(isolatedEmail, wrongPass);
+  assert.equal(blocked.status, 429, "6th failure for isolated account must return 429");
+  assert.ok(Number(blocked.headers.get("Retry-After")) > 0, "429 must include Retry-After");
+
+  const otherUserSameIp = await postLogin(userB, validPass);
+  assert.equal(
+    otherUserSameIp.status,
+    200,
+    "Another user from the same Nginx client IP must not be blocked"
+  );
+  pass("HTTP Staging 2: Account+IP isolation through Nginx (1-5 => 401, 6th => 429, User B => 200)");
+
+  // 3. Valid login resets account failure counter
+  assert.equal((await postLogin(userC, wrongPass)).status, 401);
+  assert.equal((await postLogin(userC, wrongPass)).status, 401);
+  assert.equal((await postLogin(userC, validPass)).status, 200);
+  assert.equal((await postLogin(userC, wrongPass)).status, 401);
+  assert.equal((await postLogin(userC, wrongPass)).status, 401);
+  assert.equal((await postLogin(userC, validPass)).status, 200);
+  pass("HTTP Staging 3: Successful login resets account failure counter through Nginx");
+
+  console.log(
+    "NOTE: Multi-IP isolation & 25-failure/100-req-min IP saturation are not triggered against shared staging Nginx IP to avoid locking out subsequent staging QA; verified in --mode=unit and --mode=prod."
+  );
+}
+
 async function main() {
   const modeArg = process.argv.find((a) => a.startsWith("--mode="))?.split("=")[1];
-  const baseUrl = process.env.BASE_URL || "http://localhost:3000";
+  const baseUrl = process.env.QA_BASE_URL || process.env.BASE_URL || "http://localhost:3000";
 
   if (!modeArg || modeArg === "unit") {
     await runUnitTests();
   }
   if (modeArg === "prod" || modeArg === "dev") {
     await runHttpTests(modeArg, baseUrl);
+  }
+  if (modeArg === "staging") {
+    await runStagingNginxTests(baseUrl);
   }
   console.log("\nLOGIN RATE-LIMITING QA SUMMARY: All requested checks passed.");
 }

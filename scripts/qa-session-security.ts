@@ -9,7 +9,7 @@ import { verifySessionToken } from "../src/lib/auth";
 import { isErrorMonitoringEnabled } from "../src/lib/error-monitoring";
 
 const prisma = new PrismaClient();
-const BASE = process.env.QA_BASE_URL || "http://localhost:3000";
+const BASE = process.env.QA_BASE_URL || process.env.BASE_URL || "http://localhost:3000";
 
 function loadQaPassword(): string {
   if (process.env.QA_SEED_PASSWORD) return process.env.QA_SEED_PASSWORD;
