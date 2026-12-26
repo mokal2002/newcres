@@ -4,11 +4,13 @@ import {
   clearRateLimitStore,
   getClientIp,
   getClientIpFromHeaders,
+  getLoginBucketForTesting,
   getRateLimitKeysForTesting,
   hashRateLimitIdentifier,
   LOGIN_ACCOUNT_LIMIT,
   LOGIN_IP_LIMIT,
   LOGIN_MAX_DELAY_MS,
+  LOGIN_WINDOW_MS,
   reserveLoginAttempt,
 } from "../src/lib/rate-limit";
 import { validateProductionStartupEnv } from "../src/lib/env";
@@ -54,6 +56,7 @@ async function runUnitTests() {
       });
       assert.equal(r.allowed, true);
       delays.push(r.delayMs);
+      r.recordFailure();
     }
     assert.deepEqual(delays, [0, 0, 500, 1000, LOGIN_MAX_DELAY_MS]);
     assert.equal(
@@ -68,11 +71,78 @@ async function runUnitTests() {
       reserveLoginAttempt({
         email: "unit-a@crescent.local",
         ip: "198.51.100.1",
-        now: t0 + 15 * 60_000 + 1,
+        now: t0 + LOGIN_WINDOW_MS + 1,
       }).allowed,
       true
     );
     pass("Unit 2: Progressive bounded delays and 15m window expiry");
+
+    // 2b. Separate failures & pending; success clears failures & its own pending slot while leaving other pending
+    clearRateLimitStore();
+    const rFail = reserveLoginAttempt({ email: "unit-sep@crescent.local", ip: "198.51.100.4", now: t0 });
+    assert.equal(rFail.allowed, true);
+    rFail.recordFailure();
+    let snap = getLoginBucketForTesting("unit-sep@crescent.local", "198.51.100.4");
+    assert.deepEqual(
+      { failures: snap.acct?.failures, pending: snap.acct?.pending },
+      { failures: 1, pending: 0 }
+    );
+
+    const p1 = reserveLoginAttempt({ email: "unit-sep@crescent.local", ip: "198.51.100.4", now: t0 + 10 });
+    const p2 = reserveLoginAttempt({ email: "unit-sep@crescent.local", ip: "198.51.100.4", now: t0 + 20 });
+    const p3 = reserveLoginAttempt({ email: "unit-sep@crescent.local", ip: "198.51.100.4", now: t0 + 30 });
+    const p4 = reserveLoginAttempt({ email: "unit-sep@crescent.local", ip: "198.51.100.4", now: t0 + 40 });
+    assert.ok(p1.allowed && p2.allowed && p3.allowed && p4.allowed);
+    snap = getLoginBucketForTesting("unit-sep@crescent.local", "198.51.100.4");
+    assert.deepEqual(
+      { failures: snap.acct?.failures, pending: snap.acct?.pending },
+      { failures: 1, pending: 4 }
+    );
+    // Sum = 5 >= LOGIN_ACCOUNT_LIMIT => 6th attempt blocked
+    assert.equal(
+      reserveLoginAttempt({ email: "unit-sep@crescent.local", ip: "198.51.100.4", now: t0 + 50 }).allowed,
+      false
+    );
+    // p1 succeeds: clears failures (1 -> 0) and releases p1's pending (4 -> 3), leaving p2,p3,p4 pending
+    p1.commitSuccess();
+    snap = getLoginBucketForTesting("unit-sep@crescent.local", "198.51.100.4");
+    assert.deepEqual(
+      { failures: snap.acct?.failures, pending: snap.acct?.pending },
+      { failures: 0, pending: 3 }
+    );
+    assert.deepEqual(
+      { failures: snap.ip?.failures, pending: snap.ip?.pending },
+      { failures: 1, pending: 3 }
+    );
+    // Cleanup p2,p3,p4
+    p2.release();
+    p3.release();
+    p4.release();
+    pass("Unit 2b: Separate failures & pending, sum check, and success preserving other pending");
+
+    // 2c. Expired-window request must not mutate a newer window
+    clearRateLimitStore();
+    const oldWin1 = reserveLoginAttempt({ email: "unit-exp@crescent.local", ip: "198.51.100.5", now: t0 });
+    const oldWin2 = reserveLoginAttempt({ email: "unit-exp@crescent.local", ip: "198.51.100.5", now: t0 + 10 });
+    const oldWin3 = reserveLoginAttempt({ email: "unit-exp@crescent.local", ip: "198.51.100.5", now: t0 + 20 });
+    const tNew = t0 + LOGIN_WINDOW_MS + 100;
+    const newWin = reserveLoginAttempt({ email: "unit-exp@crescent.local", ip: "198.51.100.5", now: tNew });
+    assert.equal(newWin.allowed, true);
+    newWin.recordFailure();
+    // Settle all 3 old-window requests after new window started
+    oldWin1.recordFailure();
+    oldWin2.commitSuccess();
+    oldWin3.release();
+    const afterExpiredSettle = getLoginBucketForTesting("unit-exp@crescent.local", "198.51.100.5");
+    assert.deepEqual(
+      { failures: afterExpiredSettle.acct?.failures, pending: afterExpiredSettle.acct?.pending },
+      { failures: 1, pending: 0 }
+    );
+    assert.deepEqual(
+      { failures: afterExpiredSettle.ip?.failures, pending: afterExpiredSettle.ip?.pending },
+      { failures: 1, pending: 0 }
+    );
+    pass("Unit 2c: Expired-window requests cannot mutate newer window");
 
     // 3. Server error slot release
     clearRateLimitStore();

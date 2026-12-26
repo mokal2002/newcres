@@ -111,6 +111,16 @@ jobs:
           npx tsx scripts/qa-login-rate-limit.ts --mode=unit
           npx tsx scripts/qa-login-rate-limit.ts --mode=dev
 
+      - name: "Backend QA Batch 0c: Login Rate Limiting (Production Mode)"
+        id: qa_batch_0c
+        run: |
+          set -euo pipefail
+          NODE_ENV=production TRUST_PROXY_HEADERS=true nohup ./node_modules/.bin/next start --port 3000 > /tmp/crescent-b0c.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true; pkill -f "next-server" 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true; for j in $(seq 1 20); do ! curl -sf http://localhost:3000/api/health >/dev/null 2>&1 && break; sleep 0.5; done' EXIT
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health >/dev/null && break; sleep 1; done
+          BASE_URL=http://localhost:3000 npx tsx scripts/qa-login-rate-limit.ts --mode=prod
+
       - name: "Backend QA Batch 1: Notification Outbox, Worker & Phase A"
         id: qa_batch_1
         run: |

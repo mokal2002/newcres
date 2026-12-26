@@ -98,6 +98,7 @@ export async function POST(request: Request) {
     });
 
     if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+      reservation.recordFailure();
       if (reservation.delayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, reservation!.delayMs));
       }
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
     }
 
     if (!user.isActive) {
+      reservation.recordFailure();
       log.warn(
         { event: "login_failed", reason: "account_suspended", userId: user.id },
         "Suspended account login attempt"

@@ -8,8 +8,15 @@ interface RateLimitEntry {
   resetAt: number;
 }
 
+export interface LoginBucketEntry {
+  failures: number;
+  pending: number;
+  resetAt: number;
+}
+
 interface RateLimitGlobalState {
   store: Map<string, RateLimitEntry>;
+  loginStore: Map<string, LoginBucketEntry>;
   hmacKey: Buffer;
   lastPruneAt: number;
 }
@@ -30,6 +37,7 @@ function getState(): RateLimitGlobalState {
   if (!g[GLOBAL_STATE_KEY]) {
     g[GLOBAL_STATE_KEY] = {
       store: new Map<string, RateLimitEntry>(),
+      loginStore: new Map<string, LoginBucketEntry>(),
       hmacKey: crypto.randomBytes(32),
       lastPruneAt: Date.now(),
     };
@@ -46,41 +54,70 @@ export function hashRateLimitIdentifier(value: string): string {
     .slice(0, 32);
 }
 
-export function pruneRateLimitStore(now = Date.now()): number {
-  const state = getState();
-  const { store } = state;
+function pruneMap<T extends { resetAt: number }>(
+  map: Map<string, T>,
+  now: number
+): number {
   let removed = 0;
-  for (const [key, entry] of store.entries()) {
+  for (const [key, entry] of map.entries()) {
     if (entry.resetAt <= now) {
-      store.delete(key);
+      map.delete(key);
       removed += 1;
     }
   }
-  // If still above MAX_ENTRIES after removing expired entries, evict oldest entries
-  if (store.size > MAX_ENTRIES) {
-    const overflow = store.size - MAX_ENTRIES;
+  if (map.size > MAX_ENTRIES) {
+    const overflow = map.size - MAX_ENTRIES;
     let i = 0;
-    for (const key of store.keys()) {
-      store.delete(key);
+    for (const key of map.keys()) {
+      map.delete(key);
       removed += 1;
       i += 1;
       if (i >= overflow) break;
     }
   }
+  return removed;
+}
+
+export function pruneRateLimitStore(now = Date.now()): number {
+  const state = getState();
+  const removed =
+    pruneMap(state.store, now) + pruneMap(state.loginStore, now);
   state.lastPruneAt = now;
   return removed;
 }
 
 export function getRateLimitStoreSize(): number {
-  return getState().store.size;
+  const state = getState();
+  return state.store.size + state.loginStore.size;
 }
 
 export function clearRateLimitStore(): void {
-  getState().store.clear();
+  const state = getState();
+  state.store.clear();
+  state.loginStore.clear();
 }
 
 export function getRateLimitKeysForTesting(): string[] {
-  return Array.from(getState().store.keys());
+  const state = getState();
+  return [...state.store.keys(), ...state.loginStore.keys()];
+}
+
+export function getLoginBucketForTesting(
+  email: string,
+  ip: string | null
+): { acct?: LoginBucketEntry; ip?: LoginBucketEntry } {
+  const { loginStore } = getState();
+  const emailHmac = hashRateLimitIdentifier(email);
+  const acctKey = ip
+    ? `login:acct-ip:${emailHmac}:${ip}`
+    : `login:acct:${emailHmac}`;
+  const ipKey = ip ? `login:ip:${ip}` : null;
+  const acct = loginStore.get(acctKey);
+  const ipEntry = ipKey ? loginStore.get(ipKey) : undefined;
+  return {
+    acct: acct ? { ...acct } : undefined,
+    ip: ipEntry ? { ...ipEntry } : undefined,
+  };
 }
 
 export function checkRateLimit(
@@ -115,22 +152,11 @@ export function checkRateLimit(
   return { allowed: true, remaining: limit - entry.count, resetAt: entry.resetAt };
 }
 
-function decrementSlot(key: string | null): void {
-  if (!key) return;
-  const { store } = getState();
-  const entry = store.get(key);
-  if (!entry) return;
-  if (entry.count <= 1) {
-    store.delete(key);
-  } else {
-    entry.count -= 1;
-  }
-}
-
 export interface LoginAttemptReservation {
   allowed: boolean;
   retryAfterSeconds: number;
   delayMs: number;
+  recordFailure: () => void;
   commitSuccess: () => void;
   release: () => void;
 }
@@ -142,12 +168,35 @@ function computeLoginDelayMs(attemptCount: number): number {
   return LOGIN_MAX_DELAY_MS;
 }
 
+function getOrCreateActiveBucket(
+  loginStore: Map<string, LoginBucketEntry>,
+  key: string,
+  now: number
+): LoginBucketEntry {
+  const existing = loginStore.get(key);
+  if (existing && existing.resetAt > now) {
+    return existing;
+  }
+  const fresh: LoginBucketEntry = {
+    failures: 0,
+    pending: 0,
+    resetAt: now + LOGIN_WINDOW_MS,
+  };
+  loginStore.set(key, fresh);
+  return fresh;
+}
+
 /**
- * Atomically checks and reserves a login attempt slot before async password verification.
+ * Atomically checks and reserves a pending login slot before async password verification.
+ * Keeps committed `failures` and in-flight `pending` attempts separately and checks limits
+ * against `failures + pending`.
  * - Per-account-and-IP (or per-account in dev/test when IP is unknown): 5 failures allowed, 6th returns 429.
  * - Per-IP (when IP is known): 25 failures allowed, 26th returns 429.
- * - On success: clears the account bucket and releases only this attempt's IP slot.
- * - On server error: releases both reserved slots.
+ * - On failure: moves this attempt's pending slot to `failures` if still in the same window.
+ * - On success: releases this attempt's pending slot and clears `acct.failures` (leaving other pending attempts),
+ *   and releases only this attempt's IP pending slot without resetting IP `failures`.
+ * - On server error: releases both pending slots without adding `failures`.
+ * - An expired window's settled request cannot mutate a newer window's entry.
  */
 export function reserveLoginAttempt(params: {
   email: string;
@@ -156,8 +205,11 @@ export function reserveLoginAttempt(params: {
 }): LoginAttemptReservation {
   const now = params.now ?? Date.now();
   const state = getState();
-  const { store } = state;
-  if (now - state.lastPruneAt >= PRUNE_INTERVAL_MS || store.size >= MAX_ENTRIES) {
+  const { loginStore } = state;
+  if (
+    now - state.lastPruneAt >= PRUNE_INTERVAL_MS ||
+    loginStore.size >= MAX_ENTRIES
+  ) {
     pruneRateLimitStore(now);
   }
 
@@ -167,68 +219,104 @@ export function reserveLoginAttempt(params: {
     : `login:acct:${emailHmac}`;
   const ipKey = params.ip ? `login:ip:${params.ip}` : null;
 
-  const acctEntry = store.get(acctKey);
-  const acctActive = acctEntry && acctEntry.resetAt > now ? acctEntry : null;
-  if (acctActive && acctActive.count >= LOGIN_ACCOUNT_LIMIT) {
+  const acctEntry = getOrCreateActiveBucket(loginStore, acctKey, now);
+  if (acctEntry.failures + acctEntry.pending >= LOGIN_ACCOUNT_LIMIT) {
     rlLog.warn(
       { event: "rate_limit_exceeded", bucket: "login_acct", limit: LOGIN_ACCOUNT_LIMIT },
       "Login account rate limit exceeded"
     );
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((acctActive.resetAt - now) / 1000)),
+      retryAfterSeconds: Math.max(1, Math.ceil((acctEntry.resetAt - now) / 1000)),
       delayMs: 0,
+      recordFailure: () => {},
       commitSuccess: () => {},
       release: () => {},
     };
   }
 
-  const ipEntry = ipKey ? store.get(ipKey) : undefined;
-  const ipActive = ipEntry && ipEntry.resetAt > now ? ipEntry : null;
-  if (ipActive && ipActive.count >= LOGIN_IP_LIMIT) {
+  const ipEntry = ipKey ? getOrCreateActiveBucket(loginStore, ipKey, now) : null;
+  if (ipEntry && ipEntry.failures + ipEntry.pending >= LOGIN_IP_LIMIT) {
     rlLog.warn(
       { event: "rate_limit_exceeded", bucket: "login_ip", limit: LOGIN_IP_LIMIT },
       "Login IP rate limit exceeded"
     );
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((ipActive.resetAt - now) / 1000)),
+      retryAfterSeconds: Math.max(1, Math.ceil((ipEntry.resetAt - now) / 1000)),
       delayMs: 0,
+      recordFailure: () => {},
       commitSuccess: () => {},
       release: () => {},
     };
   }
 
-  const nextAcctCount = acctActive ? acctActive.count + 1 : 1;
-  store.set(acctKey, {
-    count: nextAcctCount,
-    resetAt: acctActive ? acctActive.resetAt : now + LOGIN_WINDOW_MS,
-  });
-
-  if (ipKey) {
-    const nextIpCount = ipActive ? ipActive.count + 1 : 1;
-    store.set(ipKey, {
-      count: nextIpCount,
-      resetAt: ipActive ? ipActive.resetAt : now + LOGIN_WINDOW_MS,
-    });
+  acctEntry.pending += 1;
+  if (ipEntry) {
+    ipEntry.pending += 1;
   }
 
   let settled = false;
   return {
     allowed: true,
     retryAfterSeconds: 0,
-    delayMs: computeLoginDelayMs(nextAcctCount),
+    delayMs: computeLoginDelayMs(acctEntry.failures + acctEntry.pending),
+    recordFailure: () => {
+      if (settled) return;
+      settled = true;
+      if (acctEntry.pending > 0) acctEntry.pending -= 1;
+      if (loginStore.get(acctKey) === acctEntry) {
+        acctEntry.failures += 1;
+      }
+      if (ipEntry && ipKey) {
+        if (ipEntry.pending > 0) ipEntry.pending -= 1;
+        if (loginStore.get(ipKey) === ipEntry) {
+          ipEntry.failures += 1;
+        }
+      }
+    },
     commitSuccess: () => {
       if (settled) return;
       settled = true;
-      store.delete(acctKey);
-      decrementSlot(ipKey);
+      if (acctEntry.pending > 0) acctEntry.pending -= 1;
+      if (loginStore.get(acctKey) === acctEntry) {
+        acctEntry.failures = 0;
+        if (acctEntry.pending === 0) {
+          loginStore.delete(acctKey);
+        }
+      }
+      if (ipEntry && ipKey) {
+        if (ipEntry.pending > 0) ipEntry.pending -= 1;
+        if (
+          loginStore.get(ipKey) === ipEntry &&
+          ipEntry.failures === 0 &&
+          ipEntry.pending === 0
+        ) {
+          loginStore.delete(ipKey);
+        }
+      }
     },
     release: () => {
       if (settled) return;
       settled = true;
-      decrementSlot(acctKey);
-      decrementSlot(ipKey);
+      if (acctEntry.pending > 0) acctEntry.pending -= 1;
+      if (
+        loginStore.get(acctKey) === acctEntry &&
+        acctEntry.failures === 0 &&
+        acctEntry.pending === 0
+      ) {
+        loginStore.delete(acctKey);
+      }
+      if (ipEntry && ipKey) {
+        if (ipEntry.pending > 0) ipEntry.pending -= 1;
+        if (
+          loginStore.get(ipKey) === ipEntry &&
+          ipEntry.failures === 0 &&
+          ipEntry.pending === 0
+        ) {
+          loginStore.delete(ipKey);
+        }
+      }
     },
   };
 }
