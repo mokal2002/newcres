@@ -31,8 +31,31 @@ export const env = {
   SMTP_USER: process.env.SMTP_USER || "",
   SMTP_PASS: process.env.SMTP_PASS || "",
   EMAIL_FROM: process.env.EMAIL_FROM || "Crescent <noreply@crescent.local>",
+  TRUST_PROXY_HEADERS: process.env.TRUST_PROXY_HEADERS === "true",
   isStripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
   isSmtpConfigured: Boolean(
     process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS
   ),
 };
+
+export function validateProductionStartupEnv(): void {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return;
+  }
+  if (process.env.NODE_ENV === "production" && process.env.TRUST_PROXY_HEADERS !== "true") {
+    throw new Error(
+      'TRUST_PROXY_HEADERS must be set to "true" in production behind a reverse proxy.'
+    );
+  }
+}
+
+export function exitOnInvalidProductionStartupEnv(
+  logFatal: (err: unknown) => void
+): void {
+  try {
+    validateProductionStartupEnv();
+  } catch (err) {
+    logFatal(err);
+    process.exit(1);
+  }
+}

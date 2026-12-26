@@ -177,7 +177,7 @@ async function main() {
     const untrustedReq = new Request("http://localhost/api/test", {
       headers: { "x-forwarded-for": "203.0.113.99" },
     });
-    assert.equal(getClientIp(untrustedReq), "direct-client");
+    assert.equal(getClientIp(untrustedReq), null);
 
     process.env.TRUST_PROXY_HEADERS = "true";
     const trustedReq = new Request("http://localhost/api/test", {

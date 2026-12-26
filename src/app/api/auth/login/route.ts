@@ -2,26 +2,58 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword, setSessionCookie } from "@/lib/auth";
 import { loginSchema } from "@/lib/validations";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  checkRateLimit,
+  getClientIp,
+  reserveLoginAttempt,
+  type LoginAttemptReservation,
+} from "@/lib/rate-limit";
 import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
 import { captureException } from "@/lib/error-monitoring";
 
 export async function POST(request: Request) {
   const requestId = getRequestId(request);
   const log = createLogger("api.auth.login", { requestId });
+  let reservation: LoginAttemptReservation | null = null;
 
   try {
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`login:${ip}`, 15, 60_000);
-    if (!rl.allowed) {
-      log.warn({ event: "login_failed", reason: "rate_limited" }, "Login rate limit exceeded");
+    if (process.env.NODE_ENV === "production" && !ip) {
+      log.warn(
+        { event: "login_rejected", reason: "missing_client_ip" },
+        "Login rejected: client IP unavailable in production"
+      );
       return attachRequestId(
         NextResponse.json(
-          { error: "Too many login attempts. Please wait a minute." },
-          { status: 429 }
+          { error: "Client IP could not be verified." },
+          { status: 403 }
         ),
         requestId
       );
+    }
+
+    if (ip) {
+      const reqIpLimit = checkRateLimit(`login:req-ip:${ip}`, 100, 60_000);
+      if (!reqIpLimit.allowed) {
+        log.warn(
+          { event: "login_failed", reason: "ip_request_rate_limited" },
+          "Login IP request rate limit exceeded"
+        );
+        return attachRequestId(
+          NextResponse.json(
+            { error: "Too many login attempts. Please wait a minute." },
+            {
+              status: 429,
+              headers: {
+                "Retry-After": String(
+                  Math.max(1, Math.ceil((reqIpLimit.resetAt - Date.now()) / 1000))
+                ),
+              },
+            }
+          ),
+          requestId
+        );
+      }
     }
 
     const body = await request.json();
@@ -38,6 +70,21 @@ export async function POST(request: Request) {
     }
 
     const email = parsed.data.email.toLowerCase().trim();
+    reservation = reserveLoginAttempt({ email, ip });
+    if (!reservation.allowed) {
+      log.warn({ event: "login_failed", reason: "rate_limited" }, "Login rate limit exceeded");
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Too many login attempts. Please wait before trying again." },
+          {
+            status: 429,
+            headers: { "Retry-After": String(reservation.retryAfterSeconds) },
+          }
+        ),
+        requestId
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { email },
       select: {
@@ -51,6 +98,10 @@ export async function POST(request: Request) {
     });
 
     if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+      reservation.recordFailure();
+      if (reservation.delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, reservation!.delayMs));
+      }
       log.warn({ event: "login_failed", reason: "invalid_credentials" }, "Authentication failed");
       return attachRequestId(
         NextResponse.json(
@@ -62,6 +113,7 @@ export async function POST(request: Request) {
     }
 
     if (!user.isActive) {
+      reservation.recordFailure();
       log.warn(
         { event: "login_failed", reason: "account_suspended", userId: user.id },
         "Suspended account login attempt"
@@ -88,6 +140,8 @@ export async function POST(request: Request) {
       }
     );
 
+    reservation.commitSuccess();
+
     log.info(
       { event: "login_success", userId: user.id, role: user.role, sessionId },
       "User authenticated"
@@ -105,6 +159,7 @@ export async function POST(request: Request) {
       requestId
     );
   } catch (error) {
+    reservation?.release();
     log.error({ err: error }, "Login error");
     void captureException(error, { component: "api.auth.login", requestId });
     return attachRequestId(

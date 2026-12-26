@@ -6,7 +6,7 @@ Copy `.env.example` to `.env` and configure:
 - `DATABASE_URL`: PostgreSQL connection string (`postgresql://USER:PASSWORD@HOST:5432/DB?schema=public`)
 - `AUTH_SECRET`: Cryptographically random 32+ character string (`openssl rand -base64 48`)
 - `NEXT_PUBLIC_APP_URL`: Public HTTPS origin (e.g., `https://crescent.yourdomain.com`)
-- `TRUST_PROXY_HEADERS`: Set `"true"` only behind a reverse proxy that strips/overwrites client `X-Forwarded-For` headers
+- `TRUST_PROXY_HEADERS`: **Required `"true"` in production** (enforced at server startup in `src/instrumentation.ts`). Only run behind a reverse proxy that overwrites `X-Real-IP` and `X-Forwarded-For`, with port `3000` bound to `127.0.0.1` or an internal Docker network.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
 
@@ -37,11 +37,15 @@ server {
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
+> **Important:** Overwrite both `X-Real-IP` and `X-Forwarded-For` with `$remote_addr` (do **not** use `$proxy_add_x_forwarded_for`), and keep `docker-compose.yml` bound to `127.0.0.1:3000` (or internal-only) so clients cannot bypass Nginx and spoof headers.
+>
+> **If Cloudflare is in front of Nginx:** `$remote_addr` at Nginx is Cloudflare's edge IP. Configure `ngx_http_realip_module` in Nginx with `set_real_ip_from <Cloudflare CIDR>;` (for all Cloudflare IPv4/IPv6 ranges) and `real_ip_header CF-Connecting-IP;`, and firewall ports `80`/`443` on the origin (plus Authenticated Origin Pulls) so only Cloudflare IPs can connect. Nginx will then resolve `$remote_addr` to the true client IP before overwriting `X-Real-IP` and `X-Forwarded-For`.
 
 ## 4. Stripe Webhook Configuration
 1. In the Stripe Dashboard → **Developers → Webhooks**, add endpoint:

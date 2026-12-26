@@ -41,7 +41,7 @@ services:
       MEDIA_STORAGE_DRIVER: ${MEDIA_STORAGE_DRIVER:-local}
       UPLOAD_MAX_SIZE_MB: ${UPLOAD_MAX_SIZE_MB:-5}
       RESET_TOKEN_TTL_MINUTES: ${RESET_TOKEN_TTL_MINUTES:-30}
-      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:?TRUST_PROXY_HEADERS must be set to true in production}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -49,7 +49,7 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-Crescent <noreply@crescent.local>}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
-      - "3000:3000"
+      - "${APP_BIND_HOST:-127.0.0.1}:3000:3000"
     volumes:
       - crescent_uploads:/app/storage
     networks:

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, revokeAllUserSessions } from "@/lib/auth";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp, hashRateLimitIdentifier } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
@@ -29,12 +29,20 @@ export async function POST(request: Request) {
 
   try {
     const ip = getClientIp(request);
-    const ipLimit = checkRateLimit(`forgot:ip:${ip}`, 5, 60_000);
-    if (!ipLimit.allowed) {
+    if (process.env.NODE_ENV === "production" && !ip) {
       return attachRequestId(
-        NextResponse.json({ error: "Too many requests" }, { status: 429 }),
+        NextResponse.json({ error: "Client IP could not be verified." }, { status: 403 }),
         requestId
       );
+    }
+    if (ip) {
+      const ipLimit = checkRateLimit(`forgot:ip:${ip}`, 5, 60_000);
+      if (!ipLimit.allowed) {
+        return attachRequestId(
+          NextResponse.json({ error: "Too many requests" }, { status: 429 }),
+          requestId
+        );
+      }
     }
 
     const body = await request.json();
@@ -47,7 +55,11 @@ export async function POST(request: Request) {
     }
 
     const email = parsed.data.email.toLowerCase().trim();
-    const emailLimit = checkRateLimit(`forgot:email:${email}`, 3, 15 * 60_000);
+    const emailLimit = checkRateLimit(
+      `forgot:email:${hashRateLimitIdentifier(email)}`,
+      3,
+      15 * 60_000
+    );
     if (!emailLimit.allowed) {
       // Return identical generic response to prevent account enumeration while throttling
       return attachRequestId(
@@ -104,12 +116,20 @@ export async function PUT(request: Request) {
 
   try {
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`reset:ip:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
+    if (process.env.NODE_ENV === "production" && !ip) {
       return attachRequestId(
-        NextResponse.json({ error: "Too many password reset attempts. Please wait a minute." }, { status: 429 }),
+        NextResponse.json({ error: "Client IP could not be verified." }, { status: 403 }),
         requestId
       );
+    }
+    if (ip) {
+      const rl = checkRateLimit(`reset:ip:${ip}`, 10, 60_000);
+      if (!rl.allowed) {
+        return attachRequestId(
+          NextResponse.json({ error: "Too many password reset attempts. Please wait a minute." }, { status: 429 }),
+          requestId
+        );
+      }
     }
 
     const body = await request.json();
@@ -127,6 +147,15 @@ export async function PUT(request: Request) {
 
     const now = new Date();
     const tokenHash = hashResetToken(parsed.data.token.trim());
+    if (!ip) {
+      const tokLimit = checkRateLimit(`reset:tok:${tokenHash.slice(0, 32)}`, 5, 15 * 60_000);
+      if (!tokLimit.allowed) {
+        return attachRequestId(
+          NextResponse.json({ error: "Too many password reset attempts. Please wait a minute." }, { status: 429 }),
+          requestId
+        );
+      }
+    }
     const user = await prisma.user.findFirst({
       where: {
         resetToken: tokenHash,
