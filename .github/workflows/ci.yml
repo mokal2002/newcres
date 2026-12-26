@@ -108,6 +108,8 @@ jobs:
           trap 'kill $SERVER_PID 2>/dev/null || true; pkill -f "next-server" 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true; for j in $(seq 1 20); do ! curl -sf http://localhost:3000/api/health >/dev/null 2>&1 && break; sleep 0.5; done; rm -f .next/dev/lock' EXIT
           for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health >/dev/null && break; sleep 1; done
           npx tsx scripts/qa-production-security.ts
+          npx tsx scripts/qa-login-rate-limit.ts --mode=unit
+          npx tsx scripts/qa-login-rate-limit.ts --mode=dev
 
       - name: "Backend QA Batch 1: Notification Outbox, Worker & Phase A"
         id: qa_batch_1

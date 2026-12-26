@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp, hashRateLimitIdentifier } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 
 const contactSchema = z.object({
@@ -13,9 +13,14 @@ const contactSchema = z.object({
 export async function POST(request: Request) {
   try {
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`contact:${ip}`, 5, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json({ error: "Too many submissions. Please wait." }, { status: 429 });
+    if (process.env.NODE_ENV === "production" && !ip) {
+      return NextResponse.json({ error: "Client IP could not be verified." }, { status: 403 });
+    }
+    if (ip) {
+      const rl = checkRateLimit(`contact:ip:${ip}`, 5, 60_000);
+      if (!rl.allowed) {
+        return NextResponse.json({ error: "Too many submissions. Please wait." }, { status: 429 });
+      }
     }
 
     const body = await request.json();
@@ -25,6 +30,17 @@ export async function POST(request: Request) {
         { error: parsed.error.issues[0]?.message || "Invalid contact form data" },
         { status: 400 }
       );
+    }
+
+    if (!ip) {
+      const emailRl = checkRateLimit(
+        `contact:email:${hashRateLimitIdentifier(parsed.data.email)}`,
+        5,
+        15 * 60_000
+      );
+      if (!emailRl.allowed) {
+        return NextResponse.json({ error: "Too many submissions. Please wait." }, { status: 429 });
+      }
     }
 
     const key = `contact_inquiry_${Date.now()}`;

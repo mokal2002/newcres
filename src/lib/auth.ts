@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { env } from "./env";
 import { createLogger, maskIpAddress } from "./logger";
+import { getClientIpFromHeaders } from "./rate-limit";
 import type { UserRole } from "@prisma/client";
 
 const SESSION_COOKIE = "crescent_session";
@@ -89,10 +90,7 @@ export async function createServerSession(
       const hdrs = await headers();
       if (!ua) ua = hdrs.get("user-agent");
       if (!ip) {
-        ip =
-          hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-          hdrs.get("x-real-ip") ||
-          null;
+        ip = getClientIpFromHeaders(hdrs);
       }
     } catch {
       // headers() may be unavailable outside a request context

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { registerSchema } from "@/lib/validations";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp, hashRateLimitIdentifier } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { attachRequestId, createLogger, getRequestId } from "@/lib/logger";
@@ -12,12 +12,20 @@ import { captureException } from "@/lib/error-monitoring";
 export async function POST(request: Request) {
   try {
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`register:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
+    if (process.env.NODE_ENV === "production" && !ip) {
       return NextResponse.json(
-        { error: "Too many registration attempts. Please try again shortly." },
-        { status: 429 }
+        { error: "Client IP could not be verified." },
+        { status: 403 }
       );
+    }
+    if (ip) {
+      const rl = checkRateLimit(`register:ip:${ip}`, 10, 60_000);
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: "Too many registration attempts. Please try again shortly." },
+          { status: 429 }
+        );
+      }
     }
 
     const body = await request.json();
@@ -31,6 +39,20 @@ export async function POST(request: Request) {
 
     const { email, password, firstName, lastName, phone, role, businessName } = parsed.data;
     const normalizedEmail = email.toLowerCase().trim();
+
+    if (!ip) {
+      const emailRl = checkRateLimit(
+        `register:email:${hashRateLimitIdentifier(normalizedEmail)}`,
+        5,
+        15 * 60_000
+      );
+      if (!emailRl.allowed) {
+        return NextResponse.json(
+          { error: "Too many registration attempts. Please try again shortly." },
+          { status: 429 }
+        );
+      }
+    }
 
     const existing = await prisma.user.findUnique({
       where: { email: normalizedEmail },
