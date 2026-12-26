@@ -2,11 +2,21 @@
   "name": "crescent",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "apps/api",
+    "packages/db",
+    "packages/shared"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "api:dev": "npm --workspace=@crescent/api run start:dev",
+    "api:build": "npm --workspace=@crescent/shared run build && npm --workspace=@crescent/db run build && npm --workspace=@crescent/api run build",
+    "api:start": "npm --workspace=@crescent/api run start:prod",
+    "api:test": "npm --workspace=@crescent/api test",
+    "api:typecheck": "npm --workspace=@crescent/shared run build && npm --workspace=@crescent/db run build && npm --workspace=@crescent/api run typecheck",
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate-wp": "tsx prisma/migrate-wp.ts",
     "worker:notifications": "tsx scripts/notification-worker.ts",

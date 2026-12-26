@@ -1,0 +1,96 @@
+import { z } from "zod";
+
+const BaseApiEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  LOG_LEVEL: z.string().default("info"),
+  CORS_ORIGIN: z.string().optional(),
+  AUTH_SECRET: z.string().optional(),
+  TRUST_PROXY_HEADERS: z.string().optional(),
+});
+
+export interface ApiEnv {
+  NODE_ENV: "development" | "test" | "production";
+  API_PORT: number;
+  DATABASE_URL: string;
+  LOG_LEVEL: string;
+  corsOrigins: string[];
+  enableSwagger: boolean;
+  trustProxyHeaders: boolean;
+}
+
+function parseCorsOrigins(raw: string): string[] {
+  const parts = raw
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (parts.length === 0) {
+    throw new Error("CORS_ORIGIN must contain at least one valid origin");
+  }
+
+  for (const origin of parts) {
+    if (origin === "*") {
+      throw new Error("CORS_ORIGIN wildcard '*' is not allowed");
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      throw new Error(`Invalid CORS_ORIGIN URL: ${origin}`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error(`CORS_ORIGIN must use http or https: ${origin}`);
+    }
+    if (parsed.origin !== origin) {
+      throw new Error(`CORS_ORIGIN must be an exact origin without path/trailing slash: ${origin}`);
+    }
+  }
+
+  return parts;
+}
+
+export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
+  const parsed = BaseApiEnvSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join(".")}: ${i.message}`)
+      .join("; ");
+    throw new Error(`Invalid @crescent/api environment configuration: ${issues}`);
+  }
+
+  const data = parsed.data;
+  const isProd = data.NODE_ENV === "production";
+
+  if (isProd) {
+    if (!data.AUTH_SECRET || data.AUTH_SECRET.length < 32) {
+      throw new Error(
+        "Invalid @crescent/api environment configuration: AUTH_SECRET must be at least 32 characters in production"
+      );
+    }
+    if (data.TRUST_PROXY_HEADERS !== "true") {
+      throw new Error(
+        'Invalid @crescent/api environment configuration: TRUST_PROXY_HEADERS must be "true" in production'
+      );
+    }
+    if (!data.CORS_ORIGIN || !data.CORS_ORIGIN.trim()) {
+      throw new Error(
+        "Invalid @crescent/api environment configuration: CORS_ORIGIN is required in production"
+      );
+    }
+  }
+
+  const rawCors = data.CORS_ORIGIN?.trim() || "http://localhost:3000";
+  const corsOrigins = parseCorsOrigins(rawCors);
+
+  return {
+    NODE_ENV: data.NODE_ENV,
+    API_PORT: data.API_PORT,
+    DATABASE_URL: data.DATABASE_URL,
+    LOG_LEVEL: data.LOG_LEVEL,
+    corsOrigins,
+    enableSwagger: !isProd,
+    trustProxyHeaders: data.TRUST_PROXY_HEADERS === "true",
+  };
+}

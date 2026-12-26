@@ -20,6 +20,8 @@
 # production
 /build
 /dist-worker/
+/apps/*/dist/
+/packages/*/dist/
 
 # misc
 .DS_Store
