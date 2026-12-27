@@ -11,6 +11,7 @@ import { MessagingModule } from "./messaging/messaging.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { OffersModule } from "./offers/offers.module";
 import { ProviderModule } from "./provider/provider.module";
+import { ReviewsModule } from "./reviews/reviews.module";
 import { ServicesModule } from "./services/services.module";
 import { StaffModule } from "./staff/staff.module";
 import { RequestIdMiddleware } from "./common/request-id.middleware";
@@ -29,6 +30,7 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     BookingsModule,
     NotificationsModule,
     MessagingModule,
+    ReviewsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })

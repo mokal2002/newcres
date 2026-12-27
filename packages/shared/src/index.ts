@@ -374,3 +374,16 @@ export const messageCreateSchema = z.object({
   serviceId: z.string().min(1).optional(),
   content: z.string().min(1, "Message cannot be empty").max(4000),
 });
+
+export const reviewCreateSchema = z.object({
+  serviceId: z.string().min(1),
+  bookingId: z.string().optional(),
+  rating: z.coerce.number().int().min(1).max(5),
+  title: z.string().max(120).optional(),
+  comment: z.string().min(5, "Review must be at least 5 characters").max(2000),
+});
+
+export const reviewUpdateSchema = z.object({
+  reply: z.string().min(2).max(2000).optional(),
+  status: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+});
