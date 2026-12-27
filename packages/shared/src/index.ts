@@ -416,3 +416,37 @@ export const adminCategorySchema = z.object({
   seoDescription: z.string().max(320).optional().nullable(),
   parentId: z.string().optional().nullable(),
 });
+
+export const adminCreateServiceSchema = z.object({
+  title: z.string().min(3).max(160),
+  description: z.string().min(10).max(5000),
+  price: z.coerce.number().min(1).max(100000),
+  priceType: z.enum(["FIXED", "HOURLY", "STARTING_FROM"]).default("FIXED"),
+  durationMinutes: z.coerce.number().int().min(15).max(1440).default(60),
+  categoryId: z.string().min(1),
+  providerId: z.string().min(1),
+  city: z.string().optional(),
+  address: z.string().optional(),
+  status: z.enum(["DRAFT", "PENDING", "PUBLISHED", "ARCHIVED"]).default("PUBLISHED"),
+  instantBooking: z.boolean().default(true),
+  featured: z.boolean().default(false),
+  gallery: z.array(z.string()).default([]),
+  includes: z.array(z.string()).default([]),
+});
+
+export const adminUpdateServiceSchema = z.object({
+  title: z.string().min(3).max(160).optional(),
+  description: z.string().min(10).max(5000).optional(),
+  price: z.coerce.number().min(1).max(100000).optional(),
+  priceType: z.enum(["FIXED", "HOURLY", "STARTING_FROM"]).optional(),
+  durationMinutes: z.coerce.number().int().min(15).max(1440).optional(),
+  categoryId: z.string().optional(),
+  city: z.string().optional(),
+  address: z.string().optional(),
+  status: z.enum(["DRAFT", "PENDING", "PUBLISHED", "ARCHIVED"]).optional(),
+  instantBooking: z.boolean().optional(),
+  featured: z.boolean().optional(),
+  includes: z.array(z.string()).optional(),
+  gallery: z.array(z.string()).optional(),
+  reason: z.string().optional(),
+});
