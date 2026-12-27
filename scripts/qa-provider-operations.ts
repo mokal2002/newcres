@@ -17,7 +17,22 @@ async function login(email: string, password = (process.env.QA_SEED_PASSWORD || 
   return { status: res.status, cookie: m ? m[0] : "", json: await res.json() };
 }
 
+async function findAvailableSlot(serviceId: string, staffId: string, startOffsetDays = 5, maxDays = 85) {
+  for (let offset = startOffsetDays; offset < startOffsetDays + maxDays; offset++) {
+    const date = new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const res = await fetch(`${BASE}/api/services/${serviceId}/availability?date=${date}&staffId=${encodeURIComponent(staffId)}`);
+    if (!res.ok) continue;
+    const json = (await res.json()) as { slots?: { timeSlot?: string; available?: boolean }[] };
+    const open = json.slots?.find((slot) => slot.available && slot.timeSlot);
+    if (open?.timeSlot) return { date, timeSlot: open.timeSlot };
+  }
+  throw new Error(`No available slot found for service ${serviceId} and staff ${staffId} within ${maxDays} days.`);
+}
+
 async function main() {
+  const createdServiceIds: string[] = [];
+  const createdBookingIds: string[] = [];
+  try {
   let passed = 0;
   const pass = (msg: string) => {
     passed += 1;
@@ -73,6 +88,7 @@ async function main() {
   });
   assert.equal(createSvcRes.status, 201);
   const createdSvc = (await createSvcRes.json()).service;
+  createdServiceIds.push(createdSvc.id);
   assert.equal(createdSvc.providerId, prov1.json.user.id, "Service must belong to authenticated provider");
 
   // Unpublish to DRAFT, verify owner sees it via scope=mine & public gets 404
@@ -119,14 +135,19 @@ async function main() {
   assert.equal(discMiss.status, 200);
   assert.ok(!(await discMiss.json()).services.some((s: { id: string }) => s.id === createdSvc.id));
 
-  const slotDate = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  const staffMember = await prisma.staffMember.findFirst({
+    where: { email: "qa-staff-a1@crescent.local", providerId: prov1.json.user.id },
+  });
+  assert.ok(staffMember);
+
+  const { date: slotDate, timeSlot: chosenSlot } = await findAvailableSlot(createdSvc.id, staffMember.id);
   const outOfAreaBook = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
     body: JSON.stringify({
       serviceId: createdSvc.id,
       startDate: slotDate,
-      timeSlot: "09:00 AM",
+      timeSlot: chosenSlot,
       serviceAddress: "Marine Lines",
       servicePinCode: "400002", // inherited provider PIN, but service restricted to 400001
     }),
@@ -139,7 +160,7 @@ async function main() {
     body: JSON.stringify({
       serviceId: createdSvc.id,
       startDate: slotDate,
-      timeSlot: "09:00 AM",
+      timeSlot: chosenSlot,
       serviceAddress: "Fort, Mumbai",
       servicePinCode: "400001",
       notes: "Call on arrival",
@@ -147,15 +168,12 @@ async function main() {
   });
   assert.equal(validBookRes.status, 201);
   const booking = (await validBookRes.json()).booking;
+  createdBookingIds.push(booking.id);
   assert.equal(booking.providerId, prov1.json.user.id);
   assert.equal(booking.servicePinCode, "400001");
   pass("PIN code discovery filtering and booking area enforcement verified");
 
   // 4. Staff CRUD, Deactivation Guard, Cross-Provider Isolation & Job Acceptance
-  const staffMember = await prisma.staffMember.findFirst({
-    where: { email: "qa-staff-a1@crescent.local", providerId: prov1.json.user.id },
-  });
-  assert.ok(staffMember);
 
   // Provider 2 cannot edit Provider 1's staff
   const p2StaffPatch = await fetch(`${BASE}/api/staff`, {
@@ -266,6 +284,14 @@ async function main() {
   });
 
   console.log(`\nALL PROVIDER OPERATIONS CHECKS PASSED (${passed}/${passed})`);
+  } finally {
+    if (createdBookingIds.length > 0) {
+      await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
+    }
+    if (createdServiceIds.length > 0) {
+      await prisma.service.deleteMany({ where: { id: { in: createdServiceIds } } });
+    }
+  }
 }
 
 main()

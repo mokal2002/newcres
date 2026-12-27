@@ -17,7 +17,45 @@ async function login(email: string, password = (process.env.QA_SEED_PASSWORD || 
   return { status: res.status, cookie: m ? m[0] : "", json: await res.json() };
 }
 
+async function findCommonAvailableSlot(
+  serviceId: string,
+  staffIds: string[],
+  startOffsetDays = 5,
+  maxDays = 85
+) {
+  for (let offset = startOffsetDays; offset < startOffsetDays + maxDays; offset++) {
+    const date = new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const perStaffMaps: Map<string, boolean>[] = [];
+    for (const sid of staffIds) {
+      const res = await fetch(
+        `${BASE}/api/services/${serviceId}/availability?date=${date}&staffId=${encodeURIComponent(sid)}`
+      );
+      if (!res.ok) break;
+      const json = (await res.json()) as { slots?: { timeSlot?: string; available?: boolean }[] };
+      const map = new Map<string, boolean>();
+      for (const slot of json.slots ?? []) {
+        if (slot.timeSlot) map.set(slot.timeSlot, Boolean(slot.available));
+      }
+      perStaffMaps.push(map);
+    }
+    if (perStaffMaps.length !== staffIds.length || perStaffMaps.length === 0) continue;
+    for (const [slot, ok] of perStaffMaps[0].entries()) {
+      if (ok && perStaffMaps.every((m) => m.get(slot) === true)) {
+        return { date, timeSlot: slot };
+      }
+    }
+  }
+  throw new Error(
+    `No common available slot found for service ${serviceId} and staff [${staffIds.join(", ")}] within ${maxDays} days.`
+  );
+}
+
 async function main() {
+  const createdBookingIds: string[] = [];
+  const createdServiceIds: string[] = [];
+  const createdStaffIds: string[] = [];
+  const createdStaffUserIds: string[] = [];
+  try {
   let passed = 0;
   const pass = (msg: string) => {
     passed += 1;
@@ -61,7 +99,10 @@ async function main() {
   assert.equal(sb1Create.status, 201);
   assert.equal(sb2Create.status, 201);
   const staffB1Rec = (await sb1Create.json()).member;
-  await sb2Create.json();
+  const staffB2Rec = (await sb2Create.json()).member;
+  createdStaffIds.push(staffB1Rec.id, staffB2Rec.id);
+  if (staffB1Rec.userId) createdStaffUserIds.push(staffB1Rec.userId);
+  if (staffB2Rec.userId) createdStaffUserIds.push(staffB2Rec.userId);
 
   const staffB1 = await login(b1Email);
   const staffB2 = await login(b2Email);
@@ -101,16 +142,23 @@ async function main() {
   assert.equal(svcBRes.status, 201);
   const svcA = (await svcARes.json()).service;
   const svcB = (await svcBRes.json()).service;
+  createdServiceIds.push(svcA.id, svcB.id);
+
+  const staffA1Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-a1@crescent.local" } });
+  const staffA2Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-a2@crescent.local" } });
+  assert.ok(staffA1Rec && staffA2Rec);
+
+  const slotA = await findCommonAvailableSlot(svcA.id, [staffA1Rec.id, staffA2Rec.id]);
+  const slotB = await findCommonAvailableSlot(svcB.id, [staffB1Rec.id, staffB2Rec.id]);
 
   // Customers book both services
-  const d1 = new Date(Date.now() + 70 * 86_400_000).toISOString().slice(0, 10);
   const bookARes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
     body: JSON.stringify({
       serviceId: svcA.id,
-      startDate: d1,
-      timeSlot: "09:00 AM",
+      startDate: slotA.date,
+      timeSlot: slotA.timeSlot,
       serviceAddress: "Fort, Mumbai",
       servicePinCode: "400001",
     }),
@@ -120,8 +168,8 @@ async function main() {
     headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust2.cookie },
     body: JSON.stringify({
       serviceId: svcB.id,
-      startDate: d1,
-      timeSlot: "10:30 AM",
+      startDate: slotB.date,
+      timeSlot: slotB.timeSlot,
       serviceAddress: "Connaught Place, Delhi",
       servicePinCode: "110001",
     }),
@@ -130,6 +178,7 @@ async function main() {
   assert.equal(bookBRes.status, 201);
   const bookA = (await bookARes.json()).booking;
   const bookB = (await bookBRes.json()).booking;
+  createdBookingIds.push(bookA.id, bookB.id);
   assert.equal(bookA.providerId, provA.json.user.id);
   assert.equal(bookB.providerId, provB.json.user.id);
   pass("Provider A and Provider B services booked with strict provider & PIN ownership");
@@ -184,9 +233,6 @@ async function main() {
   pass("All cross-provider & cross-customer IDOR attempts blocked with 403 Forbidden");
 
   // Workflow A: Provider A assigns Staff A1 -> A1 rejects -> Provider A reassigns Staff A2 -> A2 accepts
-  const staffA1Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-a1@crescent.local" } });
-  const staffA2Rec = await prisma.staffMember.findFirst({ where: { email: "qa-staff-a2@crescent.local" } });
-  assert.ok(staffA1Rec && staffA2Rec);
 
   const assignA1 = await fetch(`${BASE}/api/bookings/${bookA.id}`, {
     method: "PATCH",
@@ -277,6 +323,23 @@ async function main() {
   pass("Admin oversight verified for both Provider A and Provider B");
 
   console.log(`\nALL MULTI-PROVIDER ISOLATION & STAFF WORKFLOW CHECKS PASSED (${passed}/${passed})`);
+  } finally {
+    if (createdBookingIds.length > 0) {
+      await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
+    }
+    if (createdServiceIds.length > 0) {
+      await prisma.service.deleteMany({ where: { id: { in: createdServiceIds } } });
+    }
+    if (createdStaffIds.length > 0) {
+      await prisma.staffMember.deleteMany({ where: { id: { in: createdStaffIds } } });
+    }
+    if (createdStaffUserIds.length > 0) {
+      await prisma.notificationOutbox.deleteMany({ where: { recipientId: { in: createdStaffUserIds } } });
+      await prisma.notification.deleteMany({ where: { userId: { in: createdStaffUserIds } } });
+      await prisma.session.deleteMany({ where: { userId: { in: createdStaffUserIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: createdStaffUserIds } } });
+    }
+  }
 }
 
 main()

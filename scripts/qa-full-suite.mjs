@@ -1,5 +1,7 @@
 import fs from "node:fs";
 const BASE = process.env.QA_BASE_URL || process.env.BASE_URL || "http://localhost:3000";
+const ORIGIN = new URL(BASE).origin;
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const results = [];
 function record(group, name, pass, detail = "", statusOverride = null) {
@@ -13,6 +15,10 @@ function skip(group, name, reason) {
 
 async function req(path, opts = {}, cookie = "") {
   const headers = { ...(opts.headers || {}) };
+  const method = (opts.method || "GET").toUpperCase();
+  if (MUTATING_METHODS.has(method) && !headers.Origin && !headers.origin) {
+    headers.Origin = ORIGIN;
+  }
   if (cookie) headers.Cookie = cookie;
   if (opts.body && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
