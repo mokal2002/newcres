@@ -15,6 +15,7 @@ export default function AdminWebsiteSettingsPage() {
   const [supportEmail, setSupportEmail] = useState("support@crescent.com");
   const [supportPhone, setSupportPhone] = useState("(888) 888-8888");
   const [commissionRate, setCommissionRate] = useState("10");
+  const [initialCommissionRate, setInitialCommissionRate] = useState("10");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -24,7 +25,11 @@ export default function AdminWebsiteSettingsPage() {
         if (!d?.settings) return;
         if (d.settings.heroTitle?.text) setHeroTitle(d.settings.heroTitle.text);
         if (d.settings.heroSubtitle?.text) setHeroSubtitle(d.settings.heroSubtitle.text);
-        if (d.settings.commissionRate?.rate !== undefined) setCommissionRate(String(d.settings.commissionRate.rate));
+        if (d.settings.commissionRate?.rate !== undefined) {
+          const rateStr = String(d.settings.commissionRate.rate);
+          setCommissionRate(rateStr);
+          setInitialCommissionRate(rateStr);
+        }
         if (d.settings.websiteSettings?.siteName) setSiteName(d.settings.websiteSettings.siteName);
         if (d.settings.websiteSettings?.supportEmail) setSupportEmail(d.settings.websiteSettings.supportEmail);
         if (d.settings.websiteSettings?.supportPhone) setSupportPhone(d.settings.websiteSettings.supportPhone);
@@ -35,12 +40,25 @@ export default function AdminWebsiteSettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await Promise.all([
-        fetch("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "heroTitle", value: { text: heroTitle } }) }),
-        fetch("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "heroSubtitle", value: { text: heroSubtitle } }) }),
-        fetch("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "commissionRate", value: { rate: Number(commissionRate) } }) }),
-        fetch("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "websiteSettings", value: { siteName, supportEmail, supportPhone } }) }),
-      ]);
+      const payload: Record<string, unknown> = {
+        heroTitle: { text: heroTitle },
+        heroSubtitle: { text: heroSubtitle },
+        websiteSettings: { siteName, supportEmail, supportPhone },
+      };
+      if (commissionRate !== initialCommissionRate) {
+        payload.commissionRate = { rate: Number(commissionRate) };
+      }
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.error || "Failed to save website settings");
+        return;
+      }
+      setInitialCommissionRate(commissionRate);
       toast.success("Website settings saved to PostgreSQL");
     } finally {
       setSaving(false);

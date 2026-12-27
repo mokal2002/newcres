@@ -62,6 +62,7 @@ async function main() {
 
   try {
     const admin = await login("qa-admin@crescent.local");
+    const superAdmin = await login("qa-superadmin@crescent.local");
     const cust1 = await login("qa-customer-1@crescent.local");
     const cats = await (await fetch(`${BASE}/api/categories`)).json();
     const catId = cats.categories[0].id as string;
@@ -275,10 +276,17 @@ async function main() {
     assert.equal(futCreate.status, 403, "Future subscription start date must block creation");
     pass("Subscription maxServices, concurrency lock [201, 403], archive/restore, expiry & future start verified");
 
-    // 3. Commission Validation & Unverified Provider Booking Block
-    const badComm = await fetch(`${BASE}/api/admin/settings`, {
+    // 3. Commission Validation (SUPER_ADMIN only) & Unverified Provider Booking Block
+    const admComm = await fetch(`${BASE}/api/admin/settings`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: admin.cookie },
+      body: JSON.stringify({ commissionRate: { rate: 15 } }),
+    });
+    assert.equal(admComm.status, 403, "ADMIN must be rejected when changing commissionRate");
+
+    const badComm = await fetch(`${BASE}/api/admin/settings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: superAdmin.cookie },
       body: JSON.stringify({ commissionRate: { rate: 150 } }),
     });
     assert.equal(badComm.status, 400, "Invalid commissionRate > 100 must be rejected");

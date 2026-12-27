@@ -2,8 +2,13 @@ import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { AddressesModule } from "./addresses/addresses.module";
 import { AdminContentModule } from "./admin-content/admin-content.module";
+import { AdminDeletionRequestsModule } from "./admin-deletion-requests/admin-deletion-requests.module";
 import { AdminOperationsModule } from "./admin-operations/admin-operations.module";
 import { AdminOversightModule } from "./admin-oversight/admin-oversight.module";
+import { AdminRolesModule } from "./admin-roles/admin-roles.module";
+import { AdminSettingsModule } from "./admin-settings/admin-settings.module";
+import { AdminSystemModule } from "./admin-system/admin-system.module";
+import { AdminUsersModule } from "./admin-users/admin-users.module";
 import { AuthModule } from "./auth/auth.module";
 import { BookingsModule } from "./bookings/bookings.module";
 import { JsonParseExceptionFilter } from "./auth/filters/json-parse.filter";
@@ -45,6 +50,11 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     AdminOversightModule,
     AdminContentModule,
     AdminOperationsModule,
+    AdminUsersModule,
+    AdminDeletionRequestsModule,
+    AdminRolesModule,
+    AdminSettingsModule,
+    AdminSystemModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })

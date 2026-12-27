@@ -15,10 +15,10 @@ export default function AdminCachePage() {
   async function revalidateAll() {
     setRunning(true);
     try {
-      const res = await fetch("/api/admin/system", {
+      const res = await fetch("/api/admin/system/revalidate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "revalidate" }),
+        body: JSON.stringify({}),
       });
       const d = await res.json();
       if (res.ok) {

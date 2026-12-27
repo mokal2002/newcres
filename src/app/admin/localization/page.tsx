@@ -32,11 +32,10 @@ export default function AdminLocalizationPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch("/api/admin/settings", {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        key: "localization",
-        value: { defaultCountry, currencyCode, currencySymbol, timezone, dateFormat },
+        localization: { defaultCountry, currencyCode, currencySymbol, timezone, dateFormat },
       }),
     });
     if (res.ok) toast.success("Localization settings saved");

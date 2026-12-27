@@ -170,7 +170,7 @@ test.describe("Crescent Full Interactive Workflows", () => {
   test("Admin workflow: login, metrics, commission setting persistence", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/login");
-    await page.fill("#email", "qa-admin@crescent.local");
+    await page.fill("#email", "qa-superadmin@crescent.local");
     await page.fill("#password", QA_PASS);
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/dashboard/);
@@ -242,6 +242,15 @@ test.describe("Crescent Full Interactive Workflows", () => {
       );
       expect(overflow, `Horizontal overflow on ${route}`).toBe(false);
     }
+
+    await page.goto("/admin/website-settings");
+    await expect(page.getByRole("heading", { name: "Website Settings" })).toBeVisible();
+    const savePromise = page.waitForResponse(
+      (res) => res.url().includes("/api/admin/settings") && res.request().method() === "PUT"
+    );
+    await page.getByRole("button", { name: /Save Website Settings/i }).click();
+    const saveRes = await savePromise;
+    expect(saveRes.status()).toBe(200);
 
     expect(errors).toEqual([]);
   });
