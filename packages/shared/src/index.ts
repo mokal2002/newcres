@@ -387,3 +387,19 @@ export const reviewUpdateSchema = z.object({
   reply: z.string().min(2).max(2000).optional(),
   status: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
 });
+
+export const payoutRequestSchema = z.object({
+  method: z.enum(["BANK_TRANSFER", "PAYPAL", "STRIPE_CONNECT"]).default("BANK_TRANSFER"),
+  accountDetails: z.record(z.string(), z.string()).optional(),
+});
+
+export const payoutPatchSchema = z.object({
+  payoutId: z.string().min(1),
+  status: z.enum(["PAID", "REJECTED"]),
+  reference: z.string().optional(),
+});
+
+export const refundRequestSchema = z.object({
+  bookingId: z.string().min(1),
+  reason: z.string().trim().min(5, "Please explain the refund reason").max(1000),
+});
