@@ -23,12 +23,13 @@ function loadQaPassword(): string {
 }
 
 const QA_PASS = loadQaPassword();
+const ORIGIN = new URL(BASE).origin;
 const pass = (msg: string) => console.log(`[PASS] ${msg}`);
 
 async function login(email: string) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ email, password: QA_PASS }),
   });
   assert.equal(res.status, 200, `Login failed for ${email}`);
@@ -97,7 +98,7 @@ async function main() {
     const futureDate = fd.toISOString().slice(0, 10);
     const bRes = await fetch(`${BASE}/api/bookings`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
       body: JSON.stringify({
         serviceId: svcClean.id,
         startDate: futureDate,

@@ -231,3 +231,133 @@ export const QuoteCreateSchema = z.object({
   quotedPrice: z.coerce.number().positive(),
   message: z.string().min(5).max(1500),
 });
+
+export function getEffectiveServicePinCodes(
+  service: {
+    servicePinCodes?: string[] | null;
+    inheritProviderPinCodes?: boolean | null;
+  },
+  provider?: { servicePinCodes?: string[] | null } | null
+): string[] {
+  const svcPins = (service.servicePinCodes ?? []).filter(isValidIndianPinCode);
+  const inherit = service.inheritProviderPinCodes !== false;
+  if (!inherit) {
+    return Array.from(new Set(svcPins));
+  }
+  const provPins = (provider?.servicePinCodes ?? []).filter(
+    isValidIndianPinCode
+  );
+  return Array.from(new Set([...provPins, ...svcPins]));
+}
+
+export function isServiceAvailableInPinCode(
+  pinCode: string | null | undefined,
+  service: {
+    servicePinCodes?: string[] | null;
+    inheritProviderPinCodes?: boolean | null;
+  },
+  provider?: { servicePinCodes?: string[] | null } | null
+): { available: boolean; effectivePinCodes: string[] } {
+  const effectivePinCodes = getEffectiveServicePinCodes(service, provider);
+  if (effectivePinCodes.length === 0) {
+    return { available: true, effectivePinCodes };
+  }
+  const normalized = (pinCode ?? "").trim();
+  if (!isValidIndianPinCode(normalized)) {
+    return { available: false, effectivePinCodes };
+  }
+  return {
+    available: effectivePinCodes.includes(normalized),
+    effectivePinCodes,
+  };
+}
+
+export interface AddressFields {
+  label?: string | null;
+  recipientName?: string | null;
+  phone?: string | null;
+  houseNumber: string;
+  building?: string | null;
+  street: string;
+  landmark?: string | null;
+  city: string;
+  state: string;
+  country?: string | null;
+  pinCode: string;
+  instructions?: string | null;
+}
+
+export function formatCustomerAddress(addr: AddressFields): string {
+  const line1 = [addr.houseNumber, addr.building].filter(Boolean).join(", ");
+  const line2 = [addr.street, addr.landmark ? `Near ${addr.landmark}` : null]
+    .filter(Boolean)
+    .join(", ");
+  const line3 = [addr.city, addr.state, addr.country || "India"]
+    .filter(Boolean)
+    .join(", ");
+  return [line1, line2, `${line3} - ${addr.pinCode}`].filter(Boolean).join(", ");
+}
+
+export function buildAddressSnapshot(addr: AddressFields & { id?: string }) {
+  return {
+    id: addr.id ?? null,
+    label: addr.label ?? "Home",
+    recipientName: addr.recipientName ?? null,
+    phone: addr.phone ?? null,
+    houseNumber: addr.houseNumber,
+    building: addr.building ?? null,
+    street: addr.street,
+    landmark: addr.landmark ?? null,
+    city: addr.city,
+    state: addr.state,
+    country: addr.country ?? "India",
+    pinCode: addr.pinCode,
+    instructions: addr.instructions ?? null,
+    formatted: formatCustomerAddress(addr),
+  };
+}
+
+export const bookingCreateSchema = z.object({
+  serviceId: z.string().min(1, "Service is required"),
+  startDate: z.string().min(1, "Date is required"),
+  timeSlot: z.string().min(1, "Time slot is required"),
+  bookedHours: z.coerce.number().min(1).max(24).optional(),
+  staffId: z.string().optional(),
+  savedAddressId: z.string().min(1).optional(),
+  serviceAddress: z.string().max(300).optional(),
+  servicePinCode: z
+    .string()
+    .regex(INDIAN_PINCODE_REGEX, "Enter a valid 6-digit Indian PIN code")
+    .optional()
+    .or(z.literal("")),
+  notes: z.string().max(1000).optional(),
+});
+
+export const bookingStatusSchema = z.object({
+  status: z
+    .enum([
+      "PENDING",
+      "APPROVED",
+      "PAY_TO_CONFIRM",
+      "PAID",
+      "CONFIRMED",
+      "IN_PROGRESS",
+      "COMPLETED",
+      "CANCELLED",
+      "EXPIRED",
+    ])
+    .optional(),
+  cancellationReason: z.string().max(500).optional(),
+  staffId: z.string().nullable().optional(),
+  staffAction: z.enum(["ACCEPT", "REJECT"]).optional(),
+  staffOfferAction: z.enum(["OFFER", "CANCEL_OFFER"]).optional(),
+  staffRejectionReason: z.string().max(500).optional(),
+  serviceAddress: z.string().max(300).optional(),
+  servicePinCode: z
+    .string()
+    .regex(INDIAN_PINCODE_REGEX, "Enter a valid 6-digit Indian PIN code")
+    .optional()
+    .or(z.literal("")),
+  startDate: z.string().optional(),
+  timeSlot: z.string().max(40).optional(),
+});

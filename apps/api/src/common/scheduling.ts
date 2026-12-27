@@ -300,3 +300,48 @@ export function expandHolidayDates(
   }
   return Array.from(set).sort();
 }
+
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function calculateBookingPricing(params: {
+  unitPrice: number;
+  priceType: string;
+  durationMinutes: number;
+  bookedHours?: number;
+  commissionRate: number;
+}): {
+  totalPrice: number;
+  platformFee: number;
+  providerEarnings: number;
+  effectiveDurationMinutes: number;
+  billableHours: number | null;
+} {
+  const safeUnit = Math.max(0, params.unitPrice);
+  const safeDuration = Math.max(15, params.durationMinutes || 60);
+
+  let totalPrice = roundMoney(safeUnit);
+  let effectiveDurationMinutes = safeDuration;
+  let billableHours: number | null = null;
+
+  if (params.priceType === "HOURLY") {
+    billableHours =
+      params.bookedHours && params.bookedHours > 0
+        ? roundMoney(params.bookedHours)
+        : Math.max(1, roundMoney(safeDuration / 60));
+    totalPrice = roundMoney(safeUnit * billableHours);
+    effectiveDurationMinutes = Math.max(15, Math.round(billableHours * 60));
+  }
+
+  const platformFee = roundMoney((totalPrice * params.commissionRate) / 100);
+  const providerEarnings = roundMoney(totalPrice - platformFee);
+
+  return {
+    totalPrice,
+    platformFee,
+    providerEarnings,
+    effectiveDurationMinutes,
+    billableHours,
+  };
+}

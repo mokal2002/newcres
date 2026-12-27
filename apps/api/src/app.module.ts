@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { AddressesModule } from "./addresses/addresses.module";
 import { AuthModule } from "./auth/auth.module";
+import { BookingsModule } from "./bookings/bookings.module";
 import { JsonParseExceptionFilter } from "./auth/filters/json-parse.filter";
 import { CategoriesModule } from "./categories/categories.module";
 import { EngagementModule } from "./engagement/engagement.module";
@@ -23,6 +24,7 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     OffersModule,
     ProviderModule,
     StaffModule,
+    BookingsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
