@@ -11,6 +11,7 @@ async function bootstrap() {
   const log = createApiLogger("bootstrap");
 
   const app = await NestFactory.create(AppModule, {
+    rawBody: true,
     logger: ["error", "warn", "log"],
   });
 

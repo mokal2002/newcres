@@ -10,6 +10,7 @@ import { HealthModule } from "./health/health.module";
 import { MessagingModule } from "./messaging/messaging.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { OffersModule } from "./offers/offers.module";
+import { PaymentsModule } from "./payments/payments.module";
 import { PayoutsModule } from "./payouts/payouts.module";
 import { ProviderModule } from "./provider/provider.module";
 import { RefundsModule } from "./refunds/refunds.module";
@@ -37,6 +38,7 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     UploadsModule,
     PayoutsModule,
     RefundsModule,
+    PaymentsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
