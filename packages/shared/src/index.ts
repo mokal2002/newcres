@@ -361,3 +361,16 @@ export const bookingStatusSchema = z.object({
   startDate: z.string().optional(),
   timeSlot: z.string().max(40).optional(),
 });
+
+export const notificationPatchSchema = z
+  .object({
+    id: z.string().min(1, "Invalid notification ID").optional(),
+  })
+  .optional();
+
+export const messageCreateSchema = z.object({
+  conversationId: z.string().min(1).optional(),
+  recipientId: z.string().min(1).optional(),
+  serviceId: z.string().min(1).optional(),
+  content: z.string().min(1, "Message cannot be empty").max(4000),
+});

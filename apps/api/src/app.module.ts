@@ -7,6 +7,8 @@ import { JsonParseExceptionFilter } from "./auth/filters/json-parse.filter";
 import { CategoriesModule } from "./categories/categories.module";
 import { EngagementModule } from "./engagement/engagement.module";
 import { HealthModule } from "./health/health.module";
+import { MessagingModule } from "./messaging/messaging.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 import { OffersModule } from "./offers/offers.module";
 import { ProviderModule } from "./provider/provider.module";
 import { ServicesModule } from "./services/services.module";
@@ -25,6 +27,8 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     ProviderModule,
     StaffModule,
     BookingsModule,
+    NotificationsModule,
+    MessagingModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
