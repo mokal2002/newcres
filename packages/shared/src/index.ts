@@ -139,3 +139,95 @@ export const ContactCreateSchema = z.object({
 export const NewsletterSubscribeSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
 });
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export const CategoryCreateSchema = z.object({
+  name: z.string().min(2).max(80),
+  description: z.string().max(400).optional(),
+  icon: z.string().max(50).optional(),
+  imageUrl: z.string().max(500).optional(),
+});
+
+export const CategoryUpdateSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(2).max(80).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const ServiceCreateSchema = z.object({
+  title: z.string().min(3, "Title must be at least 3 characters").max(160),
+  description: z.string().min(20, "Description must be at least 20 characters"),
+  shortDescription: z.string().max(300).optional(),
+  price: z.coerce.number().positive("Price must be greater than 0"),
+  priceType: z.enum(["FIXED", "HOURLY", "STARTING_FROM"]).default("FIXED"),
+  durationMinutes: z.coerce.number().int().min(15).max(1440).default(60),
+  categoryId: z.string().min(1, "Category is required"),
+  address: z.string().max(250).optional(),
+  city: z.string().max(100).optional(),
+  country: z.string().max(100).optional(),
+  phone: z.string().max(30).optional(),
+  email: z.string().email().optional().or(z.literal("")),
+  instantBooking: z.boolean().default(false),
+  gallery: z.array(z.string()).default([]),
+  includes: z.array(z.string()).default([]),
+  servicePinCodes: z
+    .array(
+      z.string().regex(INDIAN_PINCODE_REGEX, "Invalid 6-digit Indian PIN code")
+    )
+    .default([]),
+  inheritProviderPinCodes: z.boolean().default(true),
+  status: z.enum(["DRAFT", "PUBLISHED"]).optional(),
+});
+
+export const ServiceUpdateSchema = z.object({
+  title: z
+    .string()
+    .min(3, "Title must be at least 3 characters")
+    .max(160)
+    .optional(),
+  description: z
+    .string()
+    .min(20, "Description must be at least 20 characters")
+    .optional(),
+  shortDescription: z.string().max(300).optional(),
+  price: z.coerce.number().positive("Price must be greater than 0").optional(),
+  priceType: z.enum(["FIXED", "HOURLY", "STARTING_FROM"]).optional(),
+  durationMinutes: z.coerce.number().int().min(15).max(1440).optional(),
+  categoryId: z.string().min(1, "Category is required").optional(),
+  address: z.string().max(250).optional(),
+  city: z.string().max(100).optional(),
+  country: z.string().max(100).optional(),
+  phone: z.string().max(30).optional(),
+  email: z.string().email().optional().or(z.literal("")),
+  instantBooking: z.boolean().optional(),
+  gallery: z.array(z.string()).optional(),
+  includes: z.array(z.string()).optional(),
+  servicePinCodes: z
+    .array(
+      z.string().regex(INDIAN_PINCODE_REGEX, "Invalid 6-digit Indian PIN code")
+    )
+    .optional(),
+  inheritProviderPinCodes: z.boolean().optional(),
+});
+
+export const OfferCreateSchema = z.object({
+  title: z.string().min(5).max(160),
+  description: z.string().min(15).max(2000),
+  budget: z.coerce.number().positive().optional(),
+  location: z.string().max(120).optional(),
+  categoryId: z.string().optional(),
+});
+
+export const QuoteCreateSchema = z.object({
+  offerId: z.string().min(1),
+  quotedPrice: z.coerce.number().positive(),
+  message: z.string().min(5).max(1500),
+});

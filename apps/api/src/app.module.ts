@@ -3,12 +3,23 @@ import { APP_FILTER } from "@nestjs/core";
 import { AddressesModule } from "./addresses/addresses.module";
 import { AuthModule } from "./auth/auth.module";
 import { JsonParseExceptionFilter } from "./auth/filters/json-parse.filter";
+import { CategoriesModule } from "./categories/categories.module";
 import { EngagementModule } from "./engagement/engagement.module";
 import { HealthModule } from "./health/health.module";
+import { OffersModule } from "./offers/offers.module";
+import { ServicesModule } from "./services/services.module";
 import { RequestIdMiddleware } from "./common/request-id.middleware";
 
 @Module({
-  imports: [HealthModule, AuthModule, AddressesModule, EngagementModule],
+  imports: [
+    HealthModule,
+    AuthModule,
+    AddressesModule,
+    EngagementModule,
+    CategoriesModule,
+    ServicesModule,
+    OffersModule,
+  ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
 export class AppModule implements NestModule {
