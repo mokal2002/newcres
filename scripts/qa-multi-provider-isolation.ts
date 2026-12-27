@@ -4,11 +4,12 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = process.env.QA_BASE_URL || process.env.BASE_URL || "http://localhost:3000";
+const ORIGIN = new URL(BASE).origin;
 
 async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ email, password }),
   });
   const sc = res.headers.get("set-cookie") || "";
@@ -49,12 +50,12 @@ async function main() {
   const b2Email = `qa-staff-b2-${Date.now()}@crescent.local`;
   const sb1Create = await fetch(`${BASE}/api/staff`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: provB.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provB.cookie },
     body: JSON.stringify({ name: "Staff B1", email: b1Email, role: "Plumber", password: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   const sb2Create = await fetch(`${BASE}/api/staff`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: provB.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provB.cookie },
     body: JSON.stringify({ name: "Staff B2", email: b2Email, role: "Electrician", password: (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })()) }),
   });
   assert.equal(sb1Create.status, 201);
@@ -74,7 +75,7 @@ async function main() {
 
   const svcARes = await fetch(`${BASE}/api/services`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
     body: JSON.stringify({
       title: `Provider A Service ${Date.now()}`,
       description: "Provider A exclusive service in Mumbai 400001.",
@@ -86,7 +87,7 @@ async function main() {
   });
   const svcBRes = await fetch(`${BASE}/api/services`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: provB.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provB.cookie },
     body: JSON.stringify({
       title: `Provider B Service ${Date.now()}`,
       description: "Provider B exclusive service in Delhi 110001.",
@@ -105,7 +106,7 @@ async function main() {
   const d1 = new Date(Date.now() + 70 * 86_400_000).toISOString().slice(0, 10);
   const bookARes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
     body: JSON.stringify({
       serviceId: svcA.id,
       startDate: d1,
@@ -116,7 +117,7 @@ async function main() {
   });
   const bookBRes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cust2.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust2.cookie },
     body: JSON.stringify({
       serviceId: svcB.id,
       startDate: d1,
@@ -143,7 +144,7 @@ async function main() {
   assert.equal(
     (await fetch(`${BASE}/api/staff`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({ id: staffB1Rec.id, role: "Hijacked" }),
     })).status,
     403
@@ -151,7 +152,7 @@ async function main() {
   assert.equal(
     (await fetch(`${BASE}/api/bookings/${bookA.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({ staffId: staffB1Rec.id }),
     })).status,
     403
@@ -159,7 +160,7 @@ async function main() {
   assert.equal(
     (await fetch(`${BASE}/api/services/${svcB.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({ title: "Hijacked" }),
     })).status,
     403
@@ -167,7 +168,7 @@ async function main() {
   assert.equal(
     (await fetch(`${BASE}/api/bookings/${bookB.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({ status: "CANCELLED" }),
     })).status,
     403
@@ -175,7 +176,7 @@ async function main() {
   assert.equal(
     (await fetch(`${BASE}/api/bookings/${bookB.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
       body: JSON.stringify({ status: "CANCELLED" }),
     })).status,
     403
@@ -189,7 +190,7 @@ async function main() {
 
   const assignA1 = await fetch(`${BASE}/api/bookings/${bookA.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
     body: JSON.stringify({ staffId: staffA1Rec.id }),
   });
   assert.equal(assignA1.status, 200);
@@ -197,7 +198,7 @@ async function main() {
 
   const rejectA1 = await fetch(`${BASE}/api/bookings/${bookA.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: staffA1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staffA1.cookie },
     body: JSON.stringify({ staffAction: "REJECT", staffRejectionReason: "Busy on another site" }),
   });
   assert.equal(rejectA1.status, 200);
@@ -205,14 +206,14 @@ async function main() {
 
   const assignA2 = await fetch(`${BASE}/api/bookings/${bookA.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
     body: JSON.stringify({ staffId: staffA2Rec.id }),
   });
   assert.equal(assignA2.status, 200);
 
   const acceptA2 = await fetch(`${BASE}/api/bookings/${bookA.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: staffA2.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staffA2.cookie },
     body: JSON.stringify({ staffAction: "ACCEPT" }),
   });
   assert.equal(acceptA2.status, 200);
@@ -225,7 +226,7 @@ async function main() {
   // Workflow B: Provider B offers Book B to staff -> Staff A1 blocked (403) -> Staff B1 & B2 race concurrently -> 200 + 409
   const offerRes = await fetch(`${BASE}/api/bookings/${bookB.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: provB.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provB.cookie },
     body: JSON.stringify({ staffOfferAction: "OFFER" }),
   });
   assert.equal(offerRes.status, 200);
@@ -237,7 +238,7 @@ async function main() {
   assert.equal(
     (await fetch(`${BASE}/api/bookings/${bookB.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: staffA1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staffA1.cookie },
       body: JSON.stringify({ staffAction: "ACCEPT" }),
     })).status,
     403
@@ -250,12 +251,12 @@ async function main() {
   const [raceB1, raceB2] = await Promise.all([
     fetch(`${BASE}/api/bookings/${bookB.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: staffB1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staffB1.cookie },
       body: JSON.stringify({ staffAction: "ACCEPT" }),
     }),
     fetch(`${BASE}/api/bookings/${bookB.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: staffB2.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staffB2.cookie },
       body: JSON.stringify({ staffAction: "ACCEPT" }),
     }),
   ]);

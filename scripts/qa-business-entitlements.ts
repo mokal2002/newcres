@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = process.env.QA_BASE_URL || "http://localhost:3000";
+const ORIGIN = new URL(BASE).origin;
 
 function loadEnvPass(): string {
   if (process.env.QA_SEED_PASSWORD) return process.env.QA_SEED_PASSWORD;
@@ -26,7 +27,7 @@ function pass(msg: string) {
 async function login(email: string) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ email, password: PASS }),
   });
   const text = await res.text();
@@ -38,7 +39,7 @@ async function login(email: string) {
 async function registerProvider(suffix: string) {
   const res = await fetch(`${BASE}/api/auth/register`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({
       firstName: "E2",
       lastName: suffix,
@@ -72,7 +73,7 @@ async function main() {
     // 1. Provider Verification Enforcement
     const draftRes = await fetch(`${BASE}/api/services`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
       body: JSON.stringify({
         title: `${RUN_ID} Draft Svc`,
         categoryId: catId,
@@ -90,7 +91,7 @@ async function main() {
     // Direct API publish bypass must be rejected (403)
     const pubPost = await fetch(`${BASE}/api/services`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
       body: JSON.stringify({
         title: `${RUN_ID} Direct Publish`,
         categoryId: catId,
@@ -103,7 +104,7 @@ async function main() {
 
     const pubPatch = await fetch(`${BASE}/api/services/${draftSvc.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
       body: JSON.stringify({ status: "PUBLISHED" }),
     });
     assert.equal(pubPatch.status, 403, "Unverified provider cannot publish via PATCH");
@@ -111,7 +112,7 @@ async function main() {
     // Verification request -> RESUBMISSION_REQUIRED -> resubmit -> APPROVED
     const vr1 = await fetch(`${BASE}/api/provider/verification`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
       body: JSON.stringify({ documentType: "ID_CARD", documentUrl: "/api/uploads/verifications/e2-mock.pdf" }),
     });
     assert.equal(vr1.status, 201);
@@ -122,7 +123,7 @@ async function main() {
       (
         await fetch(`${BASE}/api/admin/verifications`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+          headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: admin.cookie },
           body: JSON.stringify({ id: vr1Id, status: "RESUBMISSION_REQUIRED" }),
         })
       ).status,
@@ -133,7 +134,7 @@ async function main() {
       (
         await fetch(`${BASE}/api/admin/verifications`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+          headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: admin.cookie },
           body: JSON.stringify({ id: vr1Id, status: "RESUBMISSION_REQUIRED", reviewNotes: "Upload clearer copy" }),
         })
       ).status,
@@ -146,7 +147,7 @@ async function main() {
 
     const vr2 = await fetch(`${BASE}/api/provider/verification`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
       body: JSON.stringify({ documentType: "BUSINESS_LICENSE", documentUrl: "/api/uploads/verifications/e2-clear.pdf" }),
     });
     assert.equal(vr2.status, 201);
@@ -156,7 +157,7 @@ async function main() {
       (
         await fetch(`${BASE}/api/admin/verifications`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+          headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: admin.cookie },
           body: JSON.stringify({ id: vr2Id, status: "APPROVED", reviewNotes: "Approved" }),
         })
       ).status,
@@ -166,7 +167,7 @@ async function main() {
     // Now prov1 can publish the draft!
     const pubNow = await fetch(`${BASE}/api/services/${draftSvc.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
       body: JSON.stringify({ status: "PUBLISHED" }),
     });
     assert.equal(pubNow.status, 200);
@@ -200,7 +201,7 @@ async function main() {
     const createSvc = (title: string) =>
       fetch(`${BASE}/api/services`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: prov2.cookie },
+        headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov2.cookie },
         body: JSON.stringify({
           title,
           categoryId: catId,
@@ -232,7 +233,7 @@ async function main() {
       (
         await fetch(`${BASE}/api/services/${winnerSvc.id}`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Cookie: prov2.cookie },
+          headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov2.cookie },
           body: JSON.stringify({ status: "ARCHIVED" }),
         })
       ).status,
@@ -247,7 +248,7 @@ async function main() {
       (
         await fetch(`${BASE}/api/services/${winnerSvc.id}`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Cookie: prov2.cookie },
+          headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov2.cookie },
           body: JSON.stringify({ status: "PUBLISHED" }),
         })
       ).status,
@@ -277,7 +278,7 @@ async function main() {
     // 3. Commission Validation & Unverified Provider Booking Block
     const badComm = await fetch(`${BASE}/api/admin/settings`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: admin.cookie },
       body: JSON.stringify({ commissionRate: { rate: 150 } }),
     });
     assert.equal(badComm.status, 400, "Invalid commissionRate > 100 must be rejected");
@@ -286,7 +287,7 @@ async function main() {
     await prisma.user.update({ where: { id: prov1.user.id }, data: { isVerifiedProvider: false } });
     const blockedBook = await fetch(`${BASE}/api/bookings`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
       body: JSON.stringify({
         serviceId: draftSvc.id,
         startDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),

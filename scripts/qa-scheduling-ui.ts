@@ -5,6 +5,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = process.env.QA_BASE_URL || "http://localhost:3000";
+const ORIGIN = new URL(BASE).origin;
 
 function loadQaPassword(): string {
   if (process.env.QA_SEED_PASSWORD) return process.env.QA_SEED_PASSWORD;
@@ -23,7 +24,7 @@ const pass = (msg: string) => console.log(`[PASS] ${msg}`);
 async function login(email: string) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ email, password: QA_PASS }),
   });
   assert.equal(res.status, 200, `Login failed for ${email}`);
@@ -52,7 +53,7 @@ async function main() {
 
     const putAvail = await fetch(`${BASE}/api/provider/availability`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({
         workingHours: {
           [dayKey]: {
@@ -82,7 +83,7 @@ async function main() {
     // 2. Provider B cannot modify Provider A's staff schedule (403)
     const crossStaffPatch = await fetch(`${BASE}/api/staff`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provB.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provB.cookie },
       body: JSON.stringify({ id: staffRecA1.id, leaveDates: [workDate] }),
     });
     assert.equal(crossStaffPatch.status, 403);
@@ -92,7 +93,7 @@ async function main() {
     const leaveDate = new Date(Date.now() + 41 * 86_400_000).toISOString().slice(0, 10);
     const staffPatch = await fetch(`${BASE}/api/staff`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({
         id: staffRecA1.id,
         leaveDates: [leaveDate],
@@ -116,7 +117,7 @@ async function main() {
     // 5. Ineligible staff cannot be assigned manually OR self-accept offered job
     const plumbBookRes = await fetch(`${BASE}/api/bookings`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
       body: JSON.stringify({
         serviceId: svcPlumb.id,
         startDate: workDate,
@@ -130,19 +131,19 @@ async function main() {
 
     const badAssign = await fetch(`${BASE}/api/bookings/${plumbBook.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({ staffId: staffRecA1.id }),
     });
     assert.equal(badAssign.status, 400, "Ineligible staff manual assignment blocked (400)");
 
     await fetch(`${BASE}/api/bookings/${plumbBook.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({ staffOfferAction: "OFFER" }),
     });
     const badSelfAccept = await fetch(`${BASE}/api/bookings/${plumbBook.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Cookie: staffA1.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staffA1.cookie },
       body: JSON.stringify({ staffAction: "ACCEPT" }),
     });
     assert.equal(badSelfAccept.status, 403, "Ineligible staff self-acceptance blocked (403)");
@@ -151,7 +152,7 @@ async function main() {
     // 6. Existing booking conflict warning when provider shrinks hours over workDate 02:00 PM
     const conflictSave = await fetch(`${BASE}/api/provider/availability`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({
         workingHours: {
           [dayKey]: { enabled: false, intervals: [] },
@@ -170,7 +171,7 @@ async function main() {
 
     const confirmedSave = await fetch(`${BASE}/api/provider/availability`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", Cookie: provA.cookie },
+      headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: provA.cookie },
       body: JSON.stringify({
         workingHours: {
           [dayKey]: { enabled: false, intervals: [] },

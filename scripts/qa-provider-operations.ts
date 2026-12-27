@@ -4,11 +4,12 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const BASE = process.env.QA_BASE_URL || process.env.BASE_URL || "http://localhost:3000";
+const ORIGIN = new URL(BASE).origin;
 
 async function login(email: string, password = (process.env.QA_SEED_PASSWORD || (() => { const m = fs.existsSync(".env") ? fs.readFileSync(".env", "utf8").match(/^QA_SEED_PASSWORD="?([^"\r\n]+)"?/m) : null; return m ? m[1] : ""; })())) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN },
     body: JSON.stringify({ email, password }),
   });
   const sc = res.headers.get("set-cookie") || "";
@@ -40,14 +41,14 @@ async function main() {
   // 1. Provider Service Area PIN Codes
   const badPinRes = await fetch(`${BASE}/api/auth/me`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ servicePinCodes: ["012345"] }),
   });
   assert.equal(badPinRes.status, 400, "Invalid Indian PIN starting with 0 must be rejected");
 
   const goodPinRes = await fetch(`${BASE}/api/auth/me`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ servicePinCodes: ["400001", "400002", "400001"] }),
   });
   assert.equal(goodPinRes.status, 200);
@@ -57,7 +58,7 @@ async function main() {
   // 2. Provider-Owned Services + Spoof Resistance + Visibility
   const createSvcRes = await fetch(`${BASE}/api/services`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({
       title: `QA PIN Restricted Service ${Date.now()}`,
       description: "Comprehensive cleaning and sanitization strictly within Mumbai 400001.",
@@ -77,7 +78,7 @@ async function main() {
   // Unpublish to DRAFT, verify owner sees it via scope=mine & public gets 404
   await fetch(`${BASE}/api/services/${createdSvc.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ status: "DRAFT" }),
   });
   const mineRes = await fetch(`${BASE}/api/services?scope=mine&limit=50`, {
@@ -91,20 +92,20 @@ async function main() {
   // Cross-provider IDOR blocked
   const p2Edit = await fetch(`${BASE}/api/services/${createdSvc.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov2.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov2.cookie },
     body: JSON.stringify({ title: "Hijacked" }),
   });
   assert.equal(p2Edit.status, 403);
   const p2Del = await fetch(`${BASE}/api/services/${createdSvc.id}`, {
     method: "DELETE",
-    headers: { Cookie: prov2.cookie },
+    headers: { Origin: ORIGIN, Cookie: prov2.cookie },
   });
   assert.equal(p2Del.status, 403);
 
   // Publish again
   await fetch(`${BASE}/api/services/${createdSvc.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ status: "PUBLISHED" }),
   });
   pass("Provider service ownership, draft privacy, and cross-provider IDOR (403) verified");
@@ -121,7 +122,7 @@ async function main() {
   const slotDate = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
   const outOfAreaBook = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
     body: JSON.stringify({
       serviceId: createdSvc.id,
       startDate: slotDate,
@@ -134,7 +135,7 @@ async function main() {
 
   const validBookRes = await fetch(`${BASE}/api/bookings`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cust1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cust1.cookie },
     body: JSON.stringify({
       serviceId: createdSvc.id,
       startDate: slotDate,
@@ -159,7 +160,7 @@ async function main() {
   // Provider 2 cannot edit Provider 1's staff
   const p2StaffPatch = await fetch(`${BASE}/api/staff`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov2.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov2.cookie },
     body: JSON.stringify({ id: staffMember.id, role: "Hijacked" }),
   });
   assert.equal(p2StaffPatch.status, 403);
@@ -167,21 +168,21 @@ async function main() {
   // Deactivate staff -> cannot assign -> reactivate
   const deactRes = await fetch(`${BASE}/api/staff`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ id: staffMember.id, isActive: false, confirmConflicts: true }),
   });
   assert.equal(deactRes.status, 200);
 
   const assignInactive = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ staffId: staffMember.id }),
   });
   assert.equal(assignInactive.status, 400, "Inactive staff cannot be assigned");
 
   await fetch(`${BASE}/api/staff`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ id: staffMember.id, isActive: true }),
   });
 
@@ -193,7 +194,7 @@ async function main() {
   // Assign active staff -> PENDING -> Staff rejects -> unassigned -> reassign -> Staff accepts
   const assignOk = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ staffId: staffMember.id }),
   });
   assert.equal(assignOk.status, 200);
@@ -201,7 +202,7 @@ async function main() {
 
   const rejectRes = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: staff1Active.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staff1Active.cookie },
     body: JSON.stringify({ staffAction: "REJECT", staffRejectionReason: "Conflict on route" }),
   });
   assert.equal(rejectRes.status, 200);
@@ -212,12 +213,12 @@ async function main() {
   // Reassign & accept
   await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ staffId: staffMember.id }),
   });
   const acceptRes = await fetch(`${BASE}/api/bookings/${booking.id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: staff1Active.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: staff1Active.cookie },
     body: JSON.stringify({ staffAction: "ACCEPT" }),
   });
   assert.equal(acceptRes.status, 200);
@@ -229,7 +230,7 @@ async function main() {
   // Verify existing booking persists even if provider changes PIN codes later
   await fetch(`${BASE}/api/auth/me`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ servicePinCodes: ["560001"] }),
   });
   const custBookingsRes = await fetch(`${BASE}/api/bookings`, { headers: { Cookie: cust1.cookie } });
@@ -260,7 +261,7 @@ async function main() {
   // Restore prov1 servicePinCodes to ["400001", "400002"]
   await fetch(`${BASE}/api/auth/me`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Cookie: prov1.cookie },
+    headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: prov1.cookie },
     body: JSON.stringify({ servicePinCodes: ["400001", "400002"] }),
   });
 

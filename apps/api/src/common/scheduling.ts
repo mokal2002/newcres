@@ -278,3 +278,25 @@ export function validateSchedulingRules(params: {
 
   return { ok: true };
 }
+
+export function expandHolidayDates(
+  entries: { startDate: string; endDate?: string; description?: string }[]
+): string[] {
+  const set = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.startDate) continue;
+    const start = new Date(`${entry.startDate}T00:00:00`);
+    const end = entry.endDate ? new Date(`${entry.endDate}T00:00:00`) : start;
+    if (Number.isNaN(start.getTime())) continue;
+    const limit = Number.isNaN(end.getTime()) || end < start ? start : end;
+    const cur = new Date(start);
+    for (let i = 0; i < 366 && cur <= limit; i++) {
+      const y = cur.getFullYear();
+      const m = String(cur.getMonth() + 1).padStart(2, "0");
+      const d = String(cur.getDate()).padStart(2, "0");
+      set.add(`${y}-${m}-${d}`);
+      cur.setDate(cur.getDate() + 1);
+    }
+  }
+  return Array.from(set).sort();
+}

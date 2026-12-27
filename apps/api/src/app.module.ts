@@ -7,7 +7,9 @@ import { CategoriesModule } from "./categories/categories.module";
 import { EngagementModule } from "./engagement/engagement.module";
 import { HealthModule } from "./health/health.module";
 import { OffersModule } from "./offers/offers.module";
+import { ProviderModule } from "./provider/provider.module";
 import { ServicesModule } from "./services/services.module";
+import { StaffModule } from "./staff/staff.module";
 import { RequestIdMiddleware } from "./common/request-id.middleware";
 
 @Module({
@@ -19,6 +21,8 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     CategoriesModule,
     ServicesModule,
     OffersModule,
+    ProviderModule,
+    StaffModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
