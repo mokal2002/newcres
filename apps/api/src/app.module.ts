@@ -14,6 +14,7 @@ import { ProviderModule } from "./provider/provider.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 import { ServicesModule } from "./services/services.module";
 import { StaffModule } from "./staff/staff.module";
+import { UploadsModule } from "./uploads/uploads.module";
 import { RequestIdMiddleware } from "./common/request-id.middleware";
 
 @Module({
@@ -31,6 +32,7 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     NotificationsModule,
     MessagingModule,
     ReviewsModule,
+    UploadsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
