@@ -403,3 +403,16 @@ export const refundRequestSchema = z.object({
   bookingId: z.string().min(1),
   reason: z.string().trim().min(5, "Please explain the refund reason").max(1000),
 });
+
+export const adminCategorySchema = z.object({
+  name: z.string().min(2).max(100),
+  description: z.string().max(1000).optional().nullable(),
+  icon: z.string().max(100).optional().nullable(),
+  imageUrl: z.string().max(500).optional().nullable(),
+  sortOrder: z.coerce.number().int().default(0),
+  isActive: z.boolean().default(true),
+  featured: z.boolean().default(false),
+  seoTitle: z.string().max(160).optional().nullable(),
+  seoDescription: z.string().max(320).optional().nullable(),
+  parentId: z.string().optional().nullable(),
+});

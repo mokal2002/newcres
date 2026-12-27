@@ -1,6 +1,8 @@
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { AddressesModule } from "./addresses/addresses.module";
+import { AdminContentModule } from "./admin-content/admin-content.module";
+import { AdminOversightModule } from "./admin-oversight/admin-oversight.module";
 import { AuthModule } from "./auth/auth.module";
 import { BookingsModule } from "./bookings/bookings.module";
 import { JsonParseExceptionFilter } from "./auth/filters/json-parse.filter";
@@ -39,6 +41,8 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     PayoutsModule,
     RefundsModule,
     PaymentsModule,
+    AdminOversightModule,
+    AdminContentModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
