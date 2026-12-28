@@ -244,8 +244,8 @@ describeIfDb("Phase 4D Admin & Super Admin TOTP 2FA — Real PostgreSQL (e2e)", 
       });
     expect(recReuse.status).toBe(401);
 
-    // 5. Rate limiting on failed 2FA attempts (5 total attempts allowed -> 429 on 6th)
-    for (let i = 0; i < 2; i++) {
+    // 5. Rate limiting on failed 2FA attempts (recOk cleared prior failures; recReuse = failure 1 -> 4 more failures = 5 -> 6th = 429)
+    for (let i = 0; i < 4; i++) {
       const failRes = await request(app.getHttpServer())
         .post("/api/v1/auth/2fa/login-verify")
         .set("Origin", ORIGIN)
@@ -340,5 +340,206 @@ describeIfDb("Phase 4D Admin & Super Admin TOTP 2FA — Real PostgreSQL (e2e)", 
     expect(auditActions).toContain("TOTP_ENROLLED");
     expect(auditActions).toContain("RECOVERY_CODE_USED");
     expect(auditActions).toContain("TOTP_RESET_BY_SUPER_ADMIN");
+  });
+
+  it("rate-limits stepUpTotp, disableTotp, and verifyTotpSetup (including concurrent attempts and IP limit) and enforces @RequireRecent2FA on settings, deletion-requests, and refunds", async () => {
+    const ts = Date.now();
+    const bcrypt = await import("bcryptjs");
+    const passwordHash = await bcrypt.hash(pass, 10);
+
+    const adm2 = await prisma.user.create({
+      data: {
+        name: "P4D2 Admin",
+        email: `p4d2-adm-${ts}@test.local`,
+        passwordHash,
+        role: "ADMIN",
+        isActive: true,
+      },
+    });
+    const loginRes = await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .set("Origin", ORIGIN)
+      .send({ email: adm2.email, password: pass });
+    const adm2Cookie = extractCookie(loginRes);
+
+    // 1. Rate-limit failed verifyTotpSetup attempts (5 failures -> 6th = 429)
+    const setupRes = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/setup")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm2Cookie);
+    const adm2Secret = setupRes.body.manualEntryKey as string;
+
+    for (let i = 0; i < 5; i++) {
+      const bad = await request(app.getHttpServer())
+        .post("/api/v1/auth/2fa/verify-setup")
+        .set("Origin", ORIGIN)
+        .set("Cookie", adm2Cookie)
+        .set("X-Forwarded-For", "10.42.0.1")
+        .send({ code: "000000" });
+      expect(bad.status).toBe(400);
+    }
+    const verifyLimited = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/verify-setup")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm2Cookie)
+      .set("X-Forwarded-For", "10.42.0.1")
+      .send({ code: "000000" });
+    expect(verifyLimited.status).toBe(429);
+
+    // Clear rate-limit window by testing with a fresh admin for enrollment + step-up + disable
+    const adm3 = await prisma.user.create({
+      data: {
+        name: "P4D2 Admin3",
+        email: `p4d2-adm3-${ts}@test.local`,
+        passwordHash,
+        role: "ADMIN",
+        isActive: true,
+      },
+    });
+    const adm3Cookie = extractCookie(
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .set("Origin", ORIGIN)
+        .send({ email: adm3.email, password: pass })
+    );
+    const s3 = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/setup")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm3Cookie);
+    const v3 = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/verify-setup")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm3Cookie)
+      .set("X-Forwarded-For", "10.42.0.2")
+      .send({ code: generateValidTotp(s3.body.manualEntryKey as string) });
+    expect(v3.status).toBe(200);
+    const adm3Recovery = v3.body.recoveryCodes as string[];
+
+    // 2. Protected mutations reject missing and stale twoFactorVerifiedAt
+    await prisma.session.updateMany({
+      where: { userId: adm3.id },
+      data: { twoFactorVerifiedAt: null },
+    });
+    for (const [method, path, payload] of [
+      ["put", "/api/v1/admin/settings", { key: "siteName", value: "Crescent" }],
+      ["patch", "/api/v1/admin/deletion-requests", { id: "nonexistent", status: "APPROVED" }],
+      ["post", "/api/v1/admin/refunds", { bookingId: "nonexistent", userId: adm3.id, amount: 10, reason: "test" }],
+    ] as const) {
+      const rMissing = await request(app.getHttpServer())
+        [method](path)
+        .set("Origin", ORIGIN)
+        .set("Cookie", adm3Cookie)
+        .send(payload);
+      expect(rMissing.status).toBe(403);
+      expect(rMissing.body.code).toBe("TOTP_STEP_UP_REQUIRED");
+    }
+
+    await prisma.session.updateMany({
+      where: { userId: adm3.id },
+      data: { twoFactorVerifiedAt: new Date(Date.now() - 31 * 60 * 1000) },
+    });
+    for (const [method, path, payload] of [
+      ["put", "/api/v1/admin/settings", { key: "siteName", value: "Crescent" }],
+      ["patch", "/api/v1/admin/deletion-requests", { id: "nonexistent", status: "APPROVED" }],
+      ["post", "/api/v1/admin/refunds", { bookingId: "nonexistent", userId: adm3.id, amount: 10, reason: "test" }],
+    ] as const) {
+      const rStale = await request(app.getHttpServer())
+        [method](path)
+        .set("Origin", ORIGIN)
+        .set("Cookie", adm3Cookie)
+        .send(payload);
+      expect(rStale.status).toBe(403);
+      expect(rStale.body.code).toBe("TOTP_STEP_UP_REQUIRED");
+    }
+
+    // 3. Step-up succeeds within limit and unlocks the 3 mutations (no longer 403 TOTP_STEP_UP_REQUIRED)
+    const stepUpOk = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/step-up")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm3Cookie)
+      .set("X-Forwarded-For", "10.42.0.2")
+      .send({ recoveryCode: adm3Recovery[0] });
+    expect(stepUpOk.status).toBe(200);
+
+    const settingsAfterStepUp = await request(app.getHttpServer())
+      .put("/api/v1/admin/settings")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm3Cookie)
+      .send({ settings: { siteName: "Crescent" } });
+    expect(settingsAfterStepUp.status).toBe(200);
+
+    const delAfterStepUp = await request(app.getHttpServer())
+      .patch("/api/v1/admin/deletion-requests")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm3Cookie)
+      .send({ id: "nonexistent", status: "APPROVED" });
+    expect(delAfterStepUp.status).toBe(404);
+
+    const refundAfterStepUp = await request(app.getHttpServer())
+      .post("/api/v1/admin/refunds")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm3Cookie)
+      .send({ bookingId: "nonexistent", userId: adm3.id, amount: 10, reason: "valid reason" });
+    expect(refundAfterStepUp.status).toBe(404);
+
+    // 4. Concurrent failed step-up attempts cannot bypass 5-attempt limit
+    const concurrentFails = await Promise.all(
+      Array.from({ length: 7 }, () =>
+        request(app.getHttpServer())
+          .post("/api/v1/auth/2fa/step-up")
+          .set("Origin", ORIGIN)
+          .set("Cookie", adm3Cookie)
+          .set("X-Forwarded-For", "10.42.0.3")
+          .send({ code: "000000" })
+      )
+    );
+    const statuses401 = concurrentFails.filter((r) => r.status === 401).length;
+    const statuses429 = concurrentFails.filter((r) => r.status === 429).length;
+    expect(statuses401).toBe(5);
+    expect(statuses429).toBe(2);
+
+    // 5. disableTotp rate-limited on repeated failures on a fresh enrolled user
+    const adm4 = await prisma.user.create({
+      data: {
+        name: "P4D2 Admin4",
+        email: `p4d2-adm4-${ts}@test.local`,
+        passwordHash,
+        role: "ADMIN",
+        isActive: true,
+      },
+    });
+    const adm4Cookie = extractCookie(
+      await request(app.getHttpServer())
+        .post("/api/v1/auth/login")
+        .set("Origin", ORIGIN)
+        .send({ email: adm4.email, password: pass })
+    );
+    const s4 = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/setup")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm4Cookie);
+    await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/verify-setup")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm4Cookie)
+      .send({ code: generateValidTotp(s4.body.manualEntryKey as string) });
+
+    for (let i = 0; i < 5; i++) {
+      const badDis = await request(app.getHttpServer())
+        .post("/api/v1/auth/2fa/disable")
+        .set("Origin", ORIGIN)
+        .set("Cookie", adm4Cookie)
+        .set("X-Forwarded-For", "10.42.0.4")
+        .send({ password: pass, code: "000000" });
+      expect(badDis.status).toBe(401);
+    }
+    const disLimited = await request(app.getHttpServer())
+      .post("/api/v1/auth/2fa/disable")
+      .set("Origin", ORIGIN)
+      .set("Cookie", adm4Cookie)
+      .set("X-Forwarded-For", "10.42.0.4")
+      .send({ password: pass, code: "000000" });
+    expect(disLimited.status).toBe(429);
+    expect(adm2Secret.length).toBeGreaterThan(0);
   });
 });

@@ -20,6 +20,7 @@ import {
 } from "../auth/auth.types";
 import { PRISMA_CLIENT } from "../auth/auth.service";
 import { CurrentAuth } from "../auth/decorators/current-auth.decorator";
+import { RequireRecent2FA } from "../auth/decorators/require-recent-2fa.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtSessionGuard } from "../auth/guards/jwt-session.guard";
 import { OriginGuard } from "../auth/guards/origin.guard";
@@ -148,6 +149,7 @@ export class AdminSettingsController {
   }
 
   @Put()
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Update platform settings" })
   async updateSettings(

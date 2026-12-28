@@ -422,9 +422,11 @@ export class AuthController {
     @Res() res: Response
   ): Promise<void> {
     try {
+      const ip = this.rateLimit.getClientIpFromHeaders(req.headers);
       const result = await this.authService.verifyTotpSetup(
         ctx,
         body,
+        ip,
         req.requestId
       );
       res.status(200).json(result);
@@ -450,9 +452,11 @@ export class AuthController {
     @Res() res: Response
   ): Promise<void> {
     try {
+      const ip = this.rateLimit.getClientIpFromHeaders(req.headers);
       const result = await this.authService.disableTotp(
         ctx,
         body,
+        ip,
         req.requestId
       );
       res.status(200).json(result);
@@ -478,9 +482,11 @@ export class AuthController {
     @Res() res: Response
   ): Promise<void> {
     try {
+      const ip = this.rateLimit.getClientIpFromHeaders(req.headers);
       const result = await this.authService.stepUpTotp(
         ctx,
         body,
+        ip,
         req.requestId
       );
       res.status(200).json(result);

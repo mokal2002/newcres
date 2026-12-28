@@ -158,6 +158,7 @@ export class AdminFinanceController {
 
   @Post("refunds")
   @Roles("ADMIN", "SUPER_ADMIN")
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Create an admin refund request" })
   async createRefund(

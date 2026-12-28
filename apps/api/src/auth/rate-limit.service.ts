@@ -25,6 +25,8 @@ export interface LoginAttemptReservation {
 
 export const LOGIN_ACCOUNT_LIMIT = 5;
 export const LOGIN_IP_LIMIT = 25;
+export const TOTP_ACCOUNT_LIMIT = 5;
+export const TOTP_IP_LIMIT = 15;
 export const LOGIN_WINDOW_MS = 15 * 60_000;
 export const LOGIN_MAX_DELAY_MS = 2_000;
 
@@ -162,6 +164,49 @@ export class RateLimitService {
     ip: string | null;
     now?: number;
   }): LoginAttemptReservation {
+    const emailHmac = this.hashIdentifier(params.email);
+    const acctKey = params.ip
+      ? `login:acct-ip:${emailHmac}:${params.ip}`
+      : `login:acct:${emailHmac}`;
+    const ipKey = params.ip ? `login:ip:${params.ip}` : null;
+    return this.reserveDualBucketAttempt({
+      acctKey,
+      ipKey,
+      acctLimit: LOGIN_ACCOUNT_LIMIT,
+      ipLimit: LOGIN_IP_LIMIT,
+      acctBucketName: "login_acct",
+      ipBucketName: "login_ip",
+      now: params.now,
+    });
+  }
+
+  reserveTotpAttempt(params: {
+    userId: string;
+    ip: string | null;
+    now?: number;
+  }): LoginAttemptReservation {
+    const acctKey = `totp:acct:${params.userId}`;
+    const ipKey = params.ip ? `totp:ip:${params.ip}` : null;
+    return this.reserveDualBucketAttempt({
+      acctKey,
+      ipKey,
+      acctLimit: TOTP_ACCOUNT_LIMIT,
+      ipLimit: TOTP_IP_LIMIT,
+      acctBucketName: "totp_acct",
+      ipBucketName: "totp_ip",
+      now: params.now,
+    });
+  }
+
+  private reserveDualBucketAttempt(params: {
+    acctKey: string;
+    ipKey: string | null;
+    acctLimit: number;
+    ipLimit: number;
+    acctBucketName: string;
+    ipBucketName: string;
+    now?: number;
+  }): LoginAttemptReservation {
     const now = params.now ?? Date.now();
     if (
       now - this.lastPruneAt >= PRUNE_INTERVAL_MS ||
@@ -170,24 +215,20 @@ export class RateLimitService {
       this.prune(now);
     }
 
-    const emailHmac = this.hashIdentifier(params.email);
-    const acctKey = params.ip
-      ? `login:acct-ip:${emailHmac}:${params.ip}`
-      : `login:acct:${emailHmac}`;
-    const ipKey = params.ip ? `login:ip:${params.ip}` : null;
+    const { acctKey, ipKey } = params;
 
     const existingAcct = this.getActiveBucket(acctKey, now);
     if (
       existingAcct &&
-      existingAcct.failures + existingAcct.pending >= LOGIN_ACCOUNT_LIMIT
+      existingAcct.failures + existingAcct.pending >= params.acctLimit
     ) {
       this.log.warn(
         {
           event: "rate_limit_exceeded",
-          bucket: "login_acct",
-          limit: LOGIN_ACCOUNT_LIMIT,
+          bucket: params.acctBucketName,
+          limit: params.acctLimit,
         },
-        "Login account rate limit exceeded"
+        "Account rate limit exceeded"
       );
       return {
         allowed: false,
@@ -205,15 +246,15 @@ export class RateLimitService {
     const existingIp = ipKey ? this.getActiveBucket(ipKey, now) : null;
     if (
       existingIp &&
-      existingIp.failures + existingIp.pending >= LOGIN_IP_LIMIT
+      existingIp.failures + existingIp.pending >= params.ipLimit
     ) {
       this.log.warn(
         {
           event: "rate_limit_exceeded",
-          bucket: "login_ip",
-          limit: LOGIN_IP_LIMIT,
+          bucket: params.ipBucketName,
+          limit: params.ipLimit,
         },
-        "Login IP rate limit exceeded"
+        "IP rate limit exceeded"
       );
       return {
         allowed: false,
