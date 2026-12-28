@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Search, MapPin, SlidersHorizontal } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet, type SsrServiceCardItem } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
@@ -12,7 +11,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { isValidIndianPinCode } from "@/lib/pincode";
-import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -33,90 +31,34 @@ export default async function ServicesPage({
   const page = Math.max(1, Number(params.page || "1"));
   const limit = 12;
 
-  const where: Prisma.ServiceWhereInput = { status: "PUBLISHED" };
-  const andConditions: Prisma.ServiceWhereInput[] = [];
-  if (q) {
-    andConditions.push({
-      OR: [
-        { title: { contains: q, mode: "insensitive" } },
-        { description: { contains: q, mode: "insensitive" } },
-      ],
-    });
-  }
-  if (category) {
-    where.category = {
-      OR: [{ slug: category }, { parent: { slug: category } }],
-    };
-  }
-  if (location) {
-    andConditions.push({
-      OR: [
-        { city: { contains: location, mode: "insensitive" } },
-        { address: { contains: location, mode: "insensitive" } },
-        { country: { contains: location, mode: "insensitive" } },
-      ],
-    });
-  }
-  if (validPin) {
-    andConditions.push({
-      OR: [
-        { servicePinCodes: { has: validPin } },
-        { inheritProviderPinCodes: true, provider: { servicePinCodes: { has: validPin } } },
-        {
-          AND: [
-            { servicePinCodes: { isEmpty: true } },
-            {
-              OR: [
-                { inheritProviderPinCodes: false },
-                { provider: { servicePinCodes: { isEmpty: true } } },
-              ],
-            },
-          ],
-        },
-      ],
-    });
-  }
-  if (andConditions.length > 0) {
-    where.AND = andConditions;
-  }
-  if (minPrice !== undefined || maxPrice !== undefined) {
-    where.price = {};
-    if (minPrice !== undefined && !Number.isNaN(minPrice)) where.price.gte = minPrice;
-    if (maxPrice !== undefined && !Number.isNaN(maxPrice)) where.price.lte = maxPrice;
-  }
+  const apiParams = new URLSearchParams();
+  if (q) apiParams.set("q", q);
+  if (category) apiParams.set("category", category);
+  if (location) apiParams.set("location", location);
+  if (validPin) apiParams.set("pinCode", validPin);
+  if (minPrice !== undefined && !Number.isNaN(minPrice)) apiParams.set("minPrice", String(minPrice));
+  if (maxPrice !== undefined && !Number.isNaN(maxPrice)) apiParams.set("maxPrice", String(maxPrice));
+  if (sort) apiParams.set("sort", sort);
+  apiParams.set("page", String(page));
+  apiParams.set("limit", String(limit));
 
-  let orderBy: Prisma.ServiceOrderByWithRelationInput = { createdAt: "desc" };
-  if (sort === "price_asc") orderBy = { price: "asc" };
-  else if (sort === "price_desc") orderBy = { price: "desc" };
-  else if (sort === "rating") orderBy = { ratingAvg: "desc" };
-
-  const [user, categories, services, total] = await Promise.all([
-    getSessionUser(),
-    prisma.category.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }).catch(() => []),
-    prisma.service
-      .findMany({
-        where,
-        orderBy,
-        skip: (page - 1) * limit,
-        take: limit,
-        include: {
-          category: { select: { name: true, slug: true } },
-          provider: {
-            select: {
-              id: true,
-              name: true,
-              businessName: true,
-              avatarUrl: true,
-              isVerifiedProvider: true,
-            },
-          },
-        },
-      })
-      .catch(() => []),
-    prisma.service.count({ where }).catch(() => 0),
+  const [user, catRes, svcRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      categories: Array<{ id: string; name: string; slug: string }>;
+    }>("/categories"),
+    ssrApiGet<{
+      services: SsrServiceCardItem[];
+      pagination: { total: number; totalPages: number };
+    }>(`/services?${apiParams.toString()}`),
   ]);
 
-  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const categories = [...(catRes.data?.categories ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const services = svcRes.data?.services ?? [];
+  const total = svcRes.data?.pagination?.total ?? 0;
+  const totalPages = Math.max(1, svcRes.data?.pagination?.totalPages ?? Math.ceil(total / limit));
 
   return (
     <div className="min-h-screen flex flex-col">

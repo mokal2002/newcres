@@ -17,8 +17,7 @@ import {
   CalendarCheck,
   CheckCircle2,
 } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet, type SsrServiceCardItem } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
@@ -50,53 +49,26 @@ const categoryIconTones = [
 ];
 
 export default async function HomePage() {
-  const user = await getSessionUser();
-
-  const [categories, services, heroSettings] = await Promise.all([
-    prisma.category
-      .findMany({
-        where: { isActive: true, parentId: null },
-        orderBy: { sortOrder: "asc" },
-        take: 8,
-        include: {
-          _count: {
-            select: { services: { where: { status: "PUBLISHED" } } },
-          },
-        },
-      })
-      .catch(() => []),
-    prisma.service
-      .findMany({
-        where: { status: "PUBLISHED" },
-        orderBy: [{ featured: "desc" }, { ratingAvg: "desc" }, { createdAt: "desc" }],
-        take: 8,
-        include: {
-          category: { select: { name: true, slug: true } },
-          provider: {
-            select: {
-              id: true,
-              name: true,
-              businessName: true,
-              avatarUrl: true,
-              isVerifiedProvider: true,
-            },
-          },
-        },
-      })
-      .catch(() => []),
-    prisma.platformSetting
-      .findMany({
-        where: { key: { in: ["heroTitle", "heroSubtitle"] } },
-      })
-      .catch(() => []),
+  const [user, homeRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      categories: Array<{
+        id: string;
+        name: string;
+        slug: string;
+        _count: { services: number };
+      }>;
+      services: SsrServiceCardItem[];
+      heroTitle: string;
+      heroSubtitle: string;
+    }>("/public/home"),
   ]);
 
-  const settingsMap = Object.fromEntries(
-    heroSettings.map((s) => [s.key, s.value as { text?: string }])
-  );
-  const heroTitle = settingsMap.heroTitle?.text || "Book trusted local pros, effortlessly";
+  const categories = homeRes.data?.categories ?? [];
+  const services = homeRes.data?.services ?? [];
+  const heroTitle = homeRes.data?.heroTitle || "Book trusted local pros, effortlessly";
   const heroSubtitle =
-    settingsMap.heroSubtitle?.text ||
+    homeRes.data?.heroSubtitle ||
     "Upfront pricing, verified specialists, and instant booking in one clean place.";
 
   return (

@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { CheckCircle2, MapPin, Calendar } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet, type SsrServiceCardItem } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
@@ -19,38 +18,24 @@ export default async function ProviderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [user, provider] = await Promise.all([
-    getSessionUser(),
-    prisma.user.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        businessName: true,
-        bio: true,
-        avatarUrl: true,
-        city: true,
-        country: true,
-        isVerifiedProvider: true,
-        createdAt: true,
-        services: {
-          where: { status: "PUBLISHED" },
-          include: {
-            category: { select: { name: true, slug: true } },
-            provider: {
-              select: {
-                id: true,
-                name: true,
-                businessName: true,
-                avatarUrl: true,
-                isVerifiedProvider: true,
-              },
-            },
-          },
-        },
-      },
-    }),
+  const [user, provRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      provider: {
+        id: string;
+        name: string;
+        businessName: string | null;
+        bio: string | null;
+        avatarUrl: string | null;
+        city: string | null;
+        country: string | null;
+        isVerifiedProvider: boolean;
+        createdAt: string;
+        services: SsrServiceCardItem[];
+      };
+    }>(`/public/providers/${encodeURIComponent(id)}`),
   ]);
+  const provider = provRes.data?.provider ?? null;
 
   if (!provider) notFound();
 

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet, type SsrServiceCardItem } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ServiceCard } from "@/components/service-card";
@@ -15,29 +14,19 @@ export default async function CategoryDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [user, category] = await Promise.all([
-    getSessionUser(),
-    prisma.category.findUnique({
-      where: { slug },
-      include: {
-        services: {
-          where: { status: "PUBLISHED" },
-          include: {
-            category: { select: { name: true, slug: true } },
-            provider: {
-              select: {
-                id: true,
-                name: true,
-                businessName: true,
-                avatarUrl: true,
-                isVerifiedProvider: true,
-              },
-            },
-          },
-        },
-      },
-    }),
+  const [user, catRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      category: {
+        id: string;
+        name: string;
+        slug: string;
+        description: string | null;
+        services: SsrServiceCardItem[];
+      };
+    }>(`/public/categories/${encodeURIComponent(slug)}`),
   ]);
+  const category = catRes.data?.category ?? null;
 
   if (!category) notFound();
 

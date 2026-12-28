@@ -1,5 +1,4 @@
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ProviderCard } from "@/components/cards/provider-card";
@@ -7,26 +6,23 @@ import { ProviderCard } from "@/components/cards/provider-card";
 export const dynamic = "force-dynamic";
 
 export default async function ProvidersPage() {
-  const [user, providers] = await Promise.all([
-    getSessionUser(),
-    prisma.user
-      .findMany({
-        where: { role: "PROVIDER", isActive: true },
-        orderBy: [{ isVerifiedProvider: "desc" }, { createdAt: "desc" }],
-        select: {
-          id: true,
-          name: true,
-          businessName: true,
-          bio: true,
-          avatarUrl: true,
-          city: true,
-          country: true,
-          isVerifiedProvider: true,
-          _count: { select: { services: { where: { status: "PUBLISHED" } } } },
-        },
-      })
-      .catch(() => []),
+  const [user, provRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      providers: Array<{
+        id: string;
+        name: string;
+        businessName: string | null;
+        bio: string | null;
+        avatarUrl: string | null;
+        city: string | null;
+        country: string | null;
+        isVerifiedProvider: boolean;
+        _count: { services: number };
+      }>;
+    }>("/public/providers"),
   ]);
+  const providers = provRes.data?.providers ?? [];
 
   return (
     <div className="min-h-screen flex flex-col">

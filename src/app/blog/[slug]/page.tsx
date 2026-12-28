@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
-import { sanitizeHtmlContent } from "@/lib/admin";
+import { getSsrSessionUser, ssrApiGet } from "@/lib/ssr-api";
+import { sanitizeHtmlContent } from "@/lib/sanitize";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Badge } from "@/components/ui/badge";
@@ -18,15 +17,20 @@ export default async function BlogDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [user, post] = await Promise.all([
-    getSessionUser(),
-    prisma.blogPost
-      .findFirst({
-        where: { slug, isPublished: true },
-        include: { category: { select: { name: true } } },
-      })
-      .catch(() => null),
+  const [user, postRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      post: {
+        id: string;
+        slug: string;
+        title: string;
+        content: string;
+        createdAt: string;
+        category: { name: string } | null;
+      };
+    }>(`/public/blog/${encodeURIComponent(slug)}`),
   ]);
+  const post = postRes.data?.post ?? null;
 
   if (!post) notFound();
 

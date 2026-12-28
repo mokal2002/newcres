@@ -1,5 +1,4 @@
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,15 +38,18 @@ const DEFAULT_FAQS = [
 ];
 
 export default async function FaqPage() {
-  const [user, dbFaqs] = await Promise.all([
-    getSessionUser(),
-    prisma.faqItem
-      .findMany({
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
-      })
-      .catch(() => []),
+  const [user, faqRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      faqs: Array<{
+        id: string;
+        question: string;
+        answer: string;
+        category: string | null;
+      }>;
+    }>("/public/faqs"),
   ]);
+  const dbFaqs = faqRes.data?.faqs ?? [];
 
   const faqs = dbFaqs.length > 0 ? dbFaqs : DEFAULT_FAQS;
 

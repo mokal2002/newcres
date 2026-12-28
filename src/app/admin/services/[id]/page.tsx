@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, ExternalLink } from "lucide-react";
-import { prisma } from "@/lib/prisma";
+import { ssrApiGet } from "@/lib/ssr-api";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,14 +14,34 @@ export default async function AdminViewServicePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const service = await prisma.service.findUnique({
-    where: { id },
-    include: {
-      category: true,
-      provider: { select: { name: true, email: true, businessName: true, isVerifiedProvider: true } },
-      _count: { select: { bookings: true, reviews: true } },
-    },
-  });
+  const res = await ssrApiGet<{
+    service: {
+      id: string;
+      slug: string;
+      title: string;
+      description: string;
+      price: number | string;
+      currency: string;
+      status: string;
+      featured: boolean;
+      instantBooking: boolean;
+      includes: string[];
+      durationMinutes: number;
+      city: string | null;
+      address: string | null;
+      createdAt: string;
+      category: { name: string };
+      provider: {
+        name: string;
+        email: string;
+        businessName: string | null;
+        isVerifiedProvider: boolean;
+      };
+      _count: { bookings: number; reviews: number };
+    };
+  }>(`/admin/services/${encodeURIComponent(id)}`, { forwardSessionCookie: true });
+
+  const service = res.data?.service ?? null;
 
   if (!service) notFound();
 

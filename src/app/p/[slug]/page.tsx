@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
-import { sanitizeHtmlContent } from "@/lib/admin";
+import { getSsrSessionUser, ssrApiGet } from "@/lib/ssr-api";
+import { sanitizeHtmlContent } from "@/lib/sanitize";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +14,15 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const page = await prisma.cmsPage.findFirst({ where: { slug, isPublished: true } }).catch(() => null);
+  const pageRes = await ssrApiGet<{
+    page: {
+      title: string;
+      seoTitle: string | null;
+      seoDescription: string | null;
+      content: string;
+    };
+  }>(`/public/pages/${encodeURIComponent(slug)}`);
+  const page = pageRes.data?.page ?? null;
   return {
     title: page?.seoTitle || page?.title || "Page",
     description: page?.seoDescription || undefined,
@@ -28,10 +35,18 @@ export default async function CmsPublicPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [user, page] = await Promise.all([
-    getSessionUser(),
-    prisma.cmsPage.findFirst({ where: { slug, isPublished: true } }).catch(() => null),
+  const [user, pageRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      page: {
+        title: string;
+        seoTitle: string | null;
+        seoDescription: string | null;
+        content: string;
+      };
+    }>(`/public/pages/${encodeURIComponent(slug)}`),
   ]);
+  const page = pageRes.data?.page ?? null;
 
   if (!page) notFound();
 

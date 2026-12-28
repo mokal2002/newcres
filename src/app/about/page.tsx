@@ -1,5 +1,5 @@
 import { ShieldCheck, Users, Award } from "lucide-react";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 export const dynamic = "force-dynamic";
 
 export default async function AboutPage() {
-  const user = await getSessionUser();
+  const user = await getSsrSessionUser();
 
   return (
     <div className="min-h-screen flex flex-col">

@@ -259,11 +259,26 @@ jobs:
 
       - name: Run Playwright browser tests
         id: playwright
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4000
+          API_PORT: "4000"
+          CORS_ORIGIN: http://localhost:3000
+          TRUST_PROXY_HEADERS: "false"
         run: |
           set -euo pipefail
+          nohup node apps/api/dist/main.js > /tmp/crescent-api-pw.log 2>&1 &
+          API_PID=$!
           nohup ./node_modules/.bin/next dev --port 3000 > /tmp/crescent-pw.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill $SERVER_PID 2>/dev/null || true; pkill -f "next-server" 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true' EXIT
+          trap 'kill $SERVER_PID $API_PID 2>/dev/null || true; pkill -f "next-server" 2>/dev/null || true; wait $SERVER_PID $API_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4000/api/v1/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:4000/api/v1/health > /dev/null
 
           for i in $(seq 1 60); do
             if curl -sf http://localhost:3000/api/health > /dev/null; then

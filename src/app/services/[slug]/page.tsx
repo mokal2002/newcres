@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, Star, CheckCircle2, Phone, Mail, ShieldCheck, ArrowLeft } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet, type SsrServiceCardItem } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { BookingWidget } from "@/components/booking-widget";
@@ -22,67 +21,78 @@ export default async function ServiceDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [user, service] = await Promise.all([
-    getSessionUser(),
-    prisma.service.findFirst({
-      where: { OR: [{ slug }, { id: slug }] },
-      include: {
-        category: true,
-        provider: {
-          select: {
-            id: true,
-            name: true,
-            businessName: true,
-            avatarUrl: true,
-            bio: true,
-            city: true,
-            country: true,
-            isVerifiedProvider: true,
-            servicePinCodes: true,
-            staffMembers: {
-              where: { isActive: true },
-              select: { id: true, name: true, role: true },
-            },
-          },
-        },
-        reviews: {
-          where: { status: "APPROVED" },
-          orderBy: { createdAt: "desc" },
-          include: {
-            author: { select: { id: true, name: true, avatarUrl: true } },
-          },
-        },
-      },
+  interface SsrServiceDetail {
+    id: string;
+    slug: string;
+    title: string;
+    description: string;
+    shortDescription: string | null;
+    price: number | string;
+    priceType: string;
+    currency: string;
+    durationMinutes: number;
+    status: string;
+    featured: boolean;
+    instantBooking: boolean;
+    ratingAvg: number;
+    ratingCount: number;
+    imageUrl: string | null;
+    images: string[];
+    gallery: string[];
+    includes: string[];
+    phone: string | null;
+    email: string | null;
+    city: string | null;
+    address: string | null;
+    country: string | null;
+    categoryId: string;
+    servicePinCodes: string[];
+    inheritProviderPinCodes: boolean;
+    category: { id: string; name: string; slug: string };
+    provider: {
+      id: string;
+      name: string;
+      businessName: string | null;
+      avatarUrl: string | null;
+      bio: string | null;
+      city: string | null;
+      country: string | null;
+      isVerifiedProvider: boolean;
+      servicePinCodes: string[];
+      staffMembers: Array<{ id: string; name: string; role: string }>;
+    };
+    reviews: Array<{
+      id: string;
+      rating: number;
+      comment: string;
+      reply: string | null;
+      createdAt: string;
+      author: { id: string; name: string; avatarUrl: string | null };
+    }>;
+  }
+
+  const [user, serviceRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{ service: SsrServiceDetail }>(`/services/${encodeURIComponent(slug)}`, {
+      forwardSessionCookie: true,
     }),
   ]);
+
+  const service = serviceRes.data?.service ?? null;
 
   if (!service) {
     notFound();
   }
 
-  const relatedServices = await prisma.service
-    .findMany({
-      where: {
-        status: "PUBLISHED",
-        categoryId: service.categoryId,
-        id: { not: service.id },
-      },
-      orderBy: [{ ratingAvg: "desc" }, { createdAt: "desc" }],
-      take: 4,
-      include: {
-        category: { select: { name: true, slug: true } },
-        provider: {
-          select: {
-            id: true,
-            name: true,
-            businessName: true,
-            avatarUrl: true,
-            isVerifiedProvider: true,
-          },
-        },
-      },
-    })
-    .catch(() => []);
+  const relatedRes = service.category?.slug
+    ? await ssrApiGet<{
+        services: SsrServiceCardItem[];
+      }>(`/services?category=${encodeURIComponent(service.category.slug)}&limit=5`)
+    : null;
+
+  const relatedServices = (relatedRes?.data?.services ?? [])
+    .filter((s) => s.id !== service.id)
+    .slice(0, 4);
 
   return (
     <div className="min-h-screen flex flex-col">

@@ -22,6 +22,7 @@ import { OffersModule } from "./offers/offers.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { PayoutsModule } from "./payouts/payouts.module";
 import { ProviderModule } from "./provider/provider.module";
+import { PublicModule } from "./public/public.module";
 import { RefundsModule } from "./refunds/refunds.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 import { ServicesModule } from "./services/services.module";
@@ -39,6 +40,7 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     ServicesModule,
     OffersModule,
     ProviderModule,
+    PublicModule,
     StaffModule,
     BookingsModule,
     NotificationsModule,

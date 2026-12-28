@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CategoryCard } from "@/components/cards/category-card";
@@ -9,18 +8,19 @@ import { Button } from "@/components/ui/button";
 export const dynamic = "force-dynamic";
 
 export default async function CategoriesPage() {
-  const [user, categories] = await Promise.all([
-    getSessionUser(),
-    prisma.category
-      .findMany({
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        include: {
-          _count: { select: { services: { where: { status: "PUBLISHED" } } } },
-        },
-      })
-      .catch(() => []),
+  const [user, catRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      categories: Array<{
+        id: string;
+        name: string;
+        slug: string;
+        description: string | null;
+        _count?: { services: number };
+      }>;
+    }>("/categories"),
   ]);
+  const categories = catRes.data?.categories ?? [];
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -45,7 +45,7 @@ export default async function CategoriesPage() {
               name={cat.name}
               slug={cat.slug}
               description={cat.description}
-              serviceCount={cat._count.services}
+              serviceCount={cat._count?.services ?? 0}
             />
           ))}
         </div>

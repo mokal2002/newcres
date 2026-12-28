@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { getSsrSessionUser, ssrApiGet } from "@/lib/ssr-api";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { EmptyStateCard } from "@/components/cards/empty-state-card";
@@ -13,16 +12,21 @@ import { formatDate } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 export default async function BlogIndexPage() {
-  const [user, posts] = await Promise.all([
-    getSessionUser(),
-    prisma.blogPost
-      .findMany({
-        where: { isPublished: true },
-        orderBy: { createdAt: "desc" },
-        include: { category: { select: { name: true } } },
-      })
-      .catch(() => []),
+  const [user, blogRes] = await Promise.all([
+    getSsrSessionUser(),
+    ssrApiGet<{
+      posts: Array<{
+        id: string;
+        slug: string;
+        title: string;
+        excerpt: string | null;
+        content: string;
+        createdAt: string;
+        category: { name: string } | null;
+      }>;
+    }>("/public/blog"),
   ]);
+  const posts = blogRes.data?.posts ?? [];
 
   return (
     <div className="min-h-screen flex flex-col">
