@@ -68,6 +68,18 @@ jobs:
           npx prisma migrate deploy
           npx prisma generate
 
+      - name: API TypeScript type-check
+        id: api_typecheck
+        run: npm run api:typecheck
+
+      - name: API production build
+        id: api_build
+        run: npm run api:build
+
+      - name: Worker build
+        id: worker_build
+        run: npm run worker:build
+
       - name: TypeScript type-check
         id: tsc
         run: npx tsc --noEmit
@@ -79,6 +91,24 @@ jobs:
       - name: Production build
         id: build
         run: npm run build
+
+      - name: NestJS API unit & PostgreSQL integration tests
+        id: api_tests
+        env:
+          TEST_DB_URL: postgresql://crescent_ci:crescent_ci_password@localhost:5432/crescent_ci_api_test?schema=public
+        run: |
+          set -euo pipefail
+          PGPASSWORD=crescent_ci_password psql -h localhost -U crescent_ci -d crescent_ci -c "DROP DATABASE IF EXISTS crescent_ci_api_test WITH (FORCE);"
+          PGPASSWORD=crescent_ci_password psql -h localhost -U crescent_ci -d crescent_ci -c "CREATE DATABASE crescent_ci_api_test;"
+          trap 'PGPASSWORD=crescent_ci_password psql -h localhost -U crescent_ci -d crescent_ci -c "DROP DATABASE IF EXISTS crescent_ci_api_test WITH (FORCE);" >/dev/null 2>&1 || true' EXIT
+          DATABASE_URL="$TEST_DB_URL" npx prisma migrate deploy
+          DATABASE_URL="$TEST_DB_URL" \
+          AUTH_TEST_DATABASE_URL="$TEST_DB_URL" \
+          AUTH_SECRET="ci-only-ephemeral-secret-at-least-32-chars-long" \
+          NODE_ENV="test" \
+          TRUST_PROXY_HEADERS="false" \
+          CORS_ORIGIN="http://localhost:3000" \
+          npm --workspace=@crescent/api test -- --runInBand --testTimeout=15000
 
       - name: Seed isolated CI database
         id: seed
@@ -265,9 +295,13 @@ jobs:
             echo "|---|---|"
             echo "| Dependency Installation (\`npm ci\`) | \`${{ steps.deps.outcome }}\` |"
             echo "| Prisma Migrate & Generate | \`${{ steps.prisma.outcome }}\` |"
+            echo "| API Typecheck (\`npm run api:typecheck\`) | \`${{ steps.api_typecheck.outcome }}\` |"
+            echo "| API Build (\`npm run api:build\`) | \`${{ steps.api_build.outcome }}\` |"
+            echo "| Worker Build (\`npm run worker:build\`) | \`${{ steps.worker_build.outcome }}\` |"
             echo "| TypeScript (\`npx tsc --noEmit\`) | \`${{ steps.tsc.outcome }}\` |"
             echo "| ESLint (\`npm run lint\`) | \`${{ steps.lint.outcome }}\` |"
             echo "| Production Build (\`npm run build\`) | \`${{ steps.build.outcome }}\` |"
+            echo "| NestJS API Unit & DB E2E Tests | \`${{ steps.api_tests.outcome }}\` |"
             echo "| CI Database Seed | \`${{ steps.seed.outcome }}\` |"
             echo "| Backend QA Batch 0-6 | \`${{ steps.qa_batch_6.outcome }}\` |"
             echo "| Playwright Browser Tests | \`${{ steps.playwright.outcome }}\` |"
