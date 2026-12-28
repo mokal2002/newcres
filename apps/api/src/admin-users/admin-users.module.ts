@@ -4,7 +4,9 @@ import {
   Controller,
   Get,
   HttpException,
+  Param,
   Patch,
+  Post,
   Query,
   Req,
   Res,
@@ -22,6 +24,7 @@ import {
 } from "../auth/auth.types";
 import { PRISMA_CLIENT } from "../auth/auth.service";
 import { CurrentAuth } from "../auth/decorators/current-auth.decorator";
+import { RequireRecent2FA } from "../auth/decorators/require-recent-2fa.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtSessionGuard } from "../auth/guards/jwt-session.guard";
 import { OriginGuard } from "../auth/guards/origin.guard";
@@ -205,6 +208,75 @@ export class AdminUsersService {
 
     return { user: updated };
   }
+
+  async resetUserTotp(
+    actor: SessionUser,
+    targetUserId: string,
+    requestId?: string
+  ) {
+    if (actor.role !== "SUPER_ADMIN") {
+      throw new AuthApiException(
+        "Only SUPER_ADMIN can reset administrator two-factor authentication",
+        403
+      );
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, email: true, role: true, totpEnabled: true },
+    });
+    if (!target) {
+      throw new AuthApiException("User not found", 404);
+    }
+    if (target.role !== "ADMIN") {
+      throw new AuthApiException(
+        "Administrative 2FA reset is only permitted for ADMIN accounts. Use the break-glass CLI procedure for SUPER_ADMIN recovery.",
+        403
+      );
+    }
+
+    const revokedSessions = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: target.id },
+        data: {
+          totpEnabled: false,
+          totpSecretEncrypted: null,
+          totpEnrolledAt: null,
+          totpLastUsedStep: null,
+        },
+      });
+      await tx.userRecoveryCode.deleteMany({ where: { userId: target.id } });
+      const revoked = await tx.session.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: {
+          revokedAt: new Date(),
+          revokedReason: "TOTP_RESET_BY_SUPER_ADMIN",
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          adminId: actor.id,
+          action: "TOTP_RESET_BY_SUPER_ADMIN",
+          entityType: "User",
+          entityId: target.id,
+          newValues: { revokedSessions: revoked.count },
+        },
+      });
+      return revoked.count;
+    });
+
+    createApiLogger("api.admin.users", { requestId }).info(
+      {
+        event: "totp_reset_by_super_admin",
+        targetUserId: target.id,
+        actorId: actor.id,
+        revokedSessions,
+      },
+      "SUPER_ADMIN reset ADMIN TOTP configuration"
+    );
+
+    return { ok: true, revokedSessions };
+  }
 }
 
 @ApiTags("admin-users")
@@ -252,6 +324,7 @@ export class AdminUsersController {
   }
 
   @Patch()
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Update user role, verification, or active status" })
   async updateUser(
@@ -269,6 +342,29 @@ export class AdminUsersController {
       res.status(200).json(result);
     } catch (err) {
       this.handleError(res, err, "Failed to update user", req.requestId);
+    }
+  }
+
+  @Post(":id/reset-2fa")
+  @Roles("SUPER_ADMIN")
+  @RequireRecent2FA()
+  @UseGuards(OriginGuard)
+  @ApiOperation({ summary: "Reset an ADMIN user's TOTP 2FA (SUPER_ADMIN only)" })
+  async resetUserTotp(
+    @CurrentAuth() auth: SessionContext,
+    @Param("id") id: string,
+    @Req() req: AuthRequest,
+    @Res() res: Response
+  ) {
+    try {
+      const result = await this.usersService.resetUserTotp(
+        auth.user,
+        id,
+        req.requestId
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      this.handleError(res, err, "Failed to reset user 2FA", req.requestId);
     }
   }
 }

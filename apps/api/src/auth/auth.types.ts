@@ -19,11 +19,13 @@ export interface SessionUser {
   isVerifiedProvider: boolean;
   isActive: boolean;
   employerId: string | null;
+  totpEnabled?: boolean;
 }
 
 export interface SessionContext {
   user: SessionUser;
   sessionId: string;
+  twoFactorVerifiedAt?: Date | null;
 }
 
 export interface AuthRequest extends Request {

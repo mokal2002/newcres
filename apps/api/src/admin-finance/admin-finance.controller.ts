@@ -14,6 +14,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { type AuthRequest, type SessionContext } from "../auth/auth.types";
 import { CurrentAuth } from "../auth/decorators/current-auth.decorator";
+import { RequireRecent2FA } from "../auth/decorators/require-recent-2fa.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtSessionGuard } from "../auth/guards/jwt-session.guard";
 import { OriginGuard } from "../auth/guards/origin.guard";
@@ -86,6 +87,7 @@ export class AdminFinanceController {
 
   @Post("finance")
   @Roles("SUPER_ADMIN")
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Adjust user wallet balance (SUPER_ADMIN only)" })
   async adjustWallet(
@@ -109,6 +111,7 @@ export class AdminFinanceController {
 
   @Patch("finance")
   @Roles("ADMIN", "SUPER_ADMIN")
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Verify payment manually or process provider payout" })
   async patchFinance(
@@ -178,6 +181,7 @@ export class AdminFinanceController {
 
   @Patch("refunds")
   @Roles("ADMIN", "SUPER_ADMIN")
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Approve, reject, or process a refund request" })
   async processRefund(

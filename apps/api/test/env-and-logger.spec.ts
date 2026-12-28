@@ -34,6 +34,7 @@ describe("API env config, logging redaction & URL sanitization", () => {
       NODE_ENV: "production",
       DATABASE_URL: "postgresql://user:pass@localhost:5433/crescent",
       AUTH_SECRET: "a-very-secure-production-secret-32-chars",
+      TOTP_ENCRYPTION_KEY: "a-separate-totp-encryption-key-32-chars-min",
       TRUST_PROXY_HEADERS: "true",
       CORS_ORIGIN: "https://crescent.example.com,https://admin.crescent.example.com",
     };
@@ -47,6 +48,12 @@ describe("API env config, logging redaction & URL sanitization", () => {
     ]);
 
     expect(() => loadApiEnv({ ...baseProd, AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
+    expect(() => loadApiEnv({ ...baseProd, TOTP_ENCRYPTION_KEY: "short" })).toThrow(
+      /TOTP_ENCRYPTION_KEY/
+    );
+    expect(() =>
+      loadApiEnv({ ...baseProd, TOTP_ENCRYPTION_KEY: baseProd.AUTH_SECRET })
+    ).toThrow(/must not reuse AUTH_SECRET/);
     expect(() => loadApiEnv({ ...baseProd, TRUST_PROXY_HEADERS: "false" })).toThrow(
       /TRUST_PROXY_HEADERS/
     );

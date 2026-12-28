@@ -23,6 +23,7 @@ import {
 } from "../auth/auth.types";
 import { PRISMA_CLIENT } from "../auth/auth.service";
 import { CurrentAuth } from "../auth/decorators/current-auth.decorator";
+import { RequireRecent2FA } from "../auth/decorators/require-recent-2fa.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtSessionGuard } from "../auth/guards/jwt-session.guard";
 import { OriginGuard } from "../auth/guards/origin.guard";
@@ -265,6 +266,7 @@ export class AdminSystemController {
   }
 
   @Post()
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Create menu item or run session cleanup (SUPER_ADMIN)" })
   async postSystem(
@@ -282,6 +284,7 @@ export class AdminSystemController {
   }
 
   @Patch()
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Toggle menu visibility or integration plugin (SUPER_ADMIN)" })
   async patchSystem(
@@ -299,6 +302,7 @@ export class AdminSystemController {
   }
 
   @Delete()
+  @RequireRecent2FA()
   @UseGuards(OriginGuard)
   @ApiOperation({ summary: "Delete a navigation menu item" })
   async deleteMenu(

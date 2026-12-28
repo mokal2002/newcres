@@ -7,6 +7,8 @@ const BaseApiEnvSchema = z.object({
   LOG_LEVEL: z.string().default("info"),
   CORS_ORIGIN: z.string().optional(),
   AUTH_SECRET: z.string().optional(),
+  TOTP_ENCRYPTION_KEY: z.string().optional(),
+  TOTP_ENFORCEMENT_MODE: z.enum(["optional", "required"]).default("optional"),
   TRUST_PROXY_HEADERS: z.string().optional(),
   NEXT_PUBLIC_APP_URL: z.string().optional(),
   APP_URL: z.string().optional(),
@@ -27,6 +29,8 @@ export interface ApiEnv {
   enableSwagger: boolean;
   trustProxyHeaders: boolean;
   authSecret: string;
+  totpEncryptionKey: string;
+  totpEnforcementMode: "optional" | "required";
   appUrl: string;
   resetTokenTtlMs: number;
   smtpHost: string;
@@ -96,6 +100,16 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
         "Invalid @crescent/api environment configuration: CORS_ORIGIN is required in production"
       );
     }
+    if (!data.TOTP_ENCRYPTION_KEY || data.TOTP_ENCRYPTION_KEY.length < 32) {
+      throw new Error(
+        "Invalid @crescent/api environment configuration: TOTP_ENCRYPTION_KEY must be at least 32 characters in production"
+      );
+    }
+    if (data.TOTP_ENCRYPTION_KEY === data.AUTH_SECRET) {
+      throw new Error(
+        "Invalid @crescent/api environment configuration: TOTP_ENCRYPTION_KEY must not reuse AUTH_SECRET"
+      );
+    }
   }
 
   const rawCors = data.CORS_ORIGIN?.trim() || "http://localhost:3000";
@@ -104,6 +118,10 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
     data.AUTH_SECRET && data.AUTH_SECRET.length > 0
       ? data.AUTH_SECRET
       : "dev-crescent-local-secret-key-32-chars-minimum";
+  const totpEncryptionKey =
+    data.TOTP_ENCRYPTION_KEY && data.TOTP_ENCRYPTION_KEY.length > 0
+      ? data.TOTP_ENCRYPTION_KEY
+      : "dev-crescent-totp-encryption-key-32-chars-min";
   const appUrl = (data.APP_URL || data.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
   const rawTtl = data.RESET_TOKEN_TTL_MINUTES ?? 30;
   const safeTtlMins = Number.isFinite(rawTtl) && rawTtl >= 5 && rawTtl <= 120 ? rawTtl : 30;
@@ -122,6 +140,8 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
     enableSwagger: !isProd,
     trustProxyHeaders: data.TRUST_PROXY_HEADERS === "true",
     authSecret,
+    totpEncryptionKey,
+    totpEnforcementMode: data.TOTP_ENFORCEMENT_MODE,
     appUrl,
     resetTokenTtlMs: safeTtlMins * 60 * 1000,
     smtpHost,

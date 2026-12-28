@@ -2,6 +2,7 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
+import { z } from "zod";
 import { prisma as defaultPrisma, type PrismaClient } from "@crescent/db";
 import {
   ChangePasswordSchema,
@@ -23,6 +24,35 @@ import {
   type SessionUser,
   type UserRoleType,
 } from "./auth.types";
+import {
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateRecoveryCodes,
+  generateTotpProvisioning,
+  hashRecoveryCode,
+  verifyTotpCode,
+} from "./totp.util";
+
+const TotpChallengeVerifySchema = z.object({
+  challengeToken: z.string().min(1),
+  code: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
+
+const TotpCodeSchema = z.object({
+  code: z.string().min(6).max(12),
+});
+
+const TotpDisableSchema = z.object({
+  password: z.string().min(1),
+  code: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
+
+const TotpStepUpSchema = z.object({
+  code: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
 
 export const PRISMA_CLIENT = Symbol("PRISMA_CLIENT");
 const LAST_SEEN_THROTTLE_MS = 60_000;
@@ -101,6 +131,7 @@ export class AuthService {
     try {
       const { payload } = await jwtVerify(token, this.getJwtSecretBytes());
       if (
+        payload.purpose === "totp_challenge" ||
         typeof payload.sub !== "string" ||
         typeof payload.sid !== "string" ||
         !payload.sub ||
@@ -114,15 +145,54 @@ export class AuthService {
     }
   }
 
+  private async createTotpChallengeToken(user: {
+    id: string;
+    role: string;
+  }): Promise<string> {
+    return new SignJWT({
+      purpose: "totp_challenge",
+      role: user.role,
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(user.id)
+      .setJti(crypto.randomUUID())
+      .setIssuedAt()
+      .setExpirationTime("300s")
+      .sign(this.getJwtSecretBytes());
+  }
+
+  private async verifyTotpChallengeToken(
+    token: string
+  ): Promise<{ sub: string; role: string } | null> {
+    try {
+      const { payload } = await jwtVerify(token, this.getJwtSecretBytes());
+      if (
+        payload.purpose !== "totp_challenge" ||
+        typeof payload.sub !== "string" ||
+        typeof payload.role !== "string"
+      ) {
+        return null;
+      }
+      return { sub: payload.sub, role: payload.role };
+    } catch {
+      return null;
+    }
+  }
+
   async createServerSession(
     userId: string,
-    meta?: { userAgent?: string | null; ipAddress?: string | null }
+    meta?: {
+      userAgent?: string | null;
+      ipAddress?: string | null;
+      twoFactorVerifiedAt?: Date | null;
+    }
   ): Promise<{ id: string; expiresAt: Date }> {
     const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
     return this.prisma.session.create({
       data: {
         userId,
         expiresAt,
+        twoFactorVerifiedAt: meta?.twoFactorVerifiedAt ?? null,
         userAgent: meta?.userAgent ? meta.userAgent.slice(0, 255) : null,
         ipAddress: this.maskIpAddress(meta?.ipAddress),
       },
@@ -169,6 +239,7 @@ export class AuthService {
         userId: true,
         expiresAt: true,
         revokedAt: true,
+        twoFactorVerifiedAt: true,
         lastSeenAt: true,
         user: {
           select: {
@@ -182,6 +253,7 @@ export class AuthService {
             isVerifiedProvider: true,
             isActive: true,
             employerId: true,
+            totpEnabled: true,
           },
         },
       },
@@ -210,6 +282,7 @@ export class AuthService {
     return {
       user: session.user as SessionUser,
       sessionId: session.id,
+      twoFactorVerifiedAt: session.twoFactorVerifiedAt,
     };
   }
 
@@ -350,11 +423,19 @@ export class AuthService {
     ip: string | null;
     userAgent: string | null;
     requestId?: string;
-  }): Promise<{
-    user: { id: string; email: string; name: string; role: UserRoleType };
-    token: string;
-    retryAfterSeconds?: number;
-  }> {
+  }): Promise<
+    | {
+        requiresTwoFactor: true;
+        challengeToken: string;
+      }
+    | {
+        requiresTwoFactor: false;
+        user: { id: string; email: string; name: string; role: UserRoleType };
+        token: string;
+        requiresTwoFactorEnrollment?: boolean;
+        retryAfterSeconds?: number;
+      }
+  > {
     const log = createApiLogger("auth.login", { requestId: params.requestId });
     this.assertProdClientIp(params.ip);
 
@@ -418,6 +499,7 @@ export class AuthService {
           role: true,
           passwordHash: true,
           isActive: true,
+          totpEnabled: true,
         },
       });
 
@@ -454,6 +536,23 @@ export class AuthService {
         );
       }
 
+      const isPrivileged = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+      if (isPrivileged && user.totpEnabled) {
+        const challengeToken = await this.createTotpChallengeToken({
+          id: user.id,
+          role: user.role,
+        });
+        reservation.commitSuccess();
+        log.info(
+          { event: "login_totp_challenge", userId: user.id, role: user.role },
+          "TOTP challenge issued for privileged account"
+        );
+        return {
+          requiresTwoFactor: true,
+          challengeToken,
+        };
+      }
+
       const session = await this.createServerSession(user.id, {
         userAgent: params.userAgent,
         ipAddress: params.ip,
@@ -477,7 +576,13 @@ export class AuthService {
         "User authenticated"
       );
 
+      const requiresTwoFactorEnrollment =
+        isPrivileged &&
+        !user.totpEnabled &&
+        loadApiEnv().totpEnforcementMode === "required";
+
       return {
+        requiresTwoFactor: false,
         user: {
           id: user.id,
           email: user.email,
@@ -485,6 +590,7 @@ export class AuthService {
           role: user.role as UserRoleType,
         },
         token,
+        ...(requiresTwoFactorEnrollment ? { requiresTwoFactorEnrollment: true } : {}),
       };
     } catch (err) {
       if (!(err instanceof AuthApiException)) {
@@ -887,6 +993,503 @@ export class AuthService {
       ok: true,
       clearCookie: target.id === params.ctx.sessionId,
     };
+  }
+
+  private async verifySecondFactorForUser(params: {
+    userId: string;
+    totpSecretEncrypted: string | null;
+    totpLastUsedStep: number | null;
+    code?: string;
+    recoveryCode?: string;
+  }): Promise<{ method: "totp"; matchedStep: number } | { method: "recovery" } | null> {
+    if (params.code && params.totpSecretEncrypted) {
+      const secretBase32 = decryptTotpSecret(
+        params.totpSecretEncrypted,
+        loadApiEnv().totpEncryptionKey
+      );
+      const check = verifyTotpCode({
+        secretBase32,
+        code: params.code,
+        lastUsedStep: params.totpLastUsedStep,
+      });
+      if (!check.valid) return null;
+
+      const updated = await this.prisma.user.updateMany({
+        where: {
+          id: params.userId,
+          OR: [
+            { totpLastUsedStep: null },
+            { totpLastUsedStep: { lt: check.matchedStep } },
+          ],
+        },
+        data: { totpLastUsedStep: check.matchedStep },
+      });
+      if (updated.count === 0) return null;
+      return { method: "totp", matchedStep: check.matchedStep };
+    }
+
+    if (params.recoveryCode) {
+      const codeHash = hashRecoveryCode(params.userId, params.recoveryCode);
+      const consumed = await this.prisma.userRecoveryCode.updateMany({
+        where: {
+          userId: params.userId,
+          codeHash,
+          usedAt: null,
+        },
+        data: { usedAt: new Date() },
+      });
+      if (consumed.count === 1) {
+        return { method: "recovery" };
+      }
+      return null;
+    }
+
+    return null;
+  }
+
+  async verifyTotpChallengeAndLogin(params: {
+    body: unknown;
+    ip: string | null;
+    userAgent: string | null;
+    requestId?: string;
+  }) {
+    const log = createApiLogger("auth.2fa.login", { requestId: params.requestId });
+    this.assertProdClientIp(params.ip);
+
+    const parsed = TotpChallengeVerifySchema.safeParse(params.body);
+    if (
+      !parsed.success ||
+      (!parsed.data.code?.trim() && !parsed.data.recoveryCode?.trim())
+    ) {
+      throw new AuthApiException(
+        "A valid 6-digit authenticator code or recovery code is required.",
+        400
+      );
+    }
+
+    const challenge = await this.verifyTotpChallengeToken(
+      parsed.data.challengeToken
+    );
+    if (!challenge) {
+      throw new AuthApiException(
+        "Two-factor challenge has expired or is invalid. Please sign in again.",
+        401
+      );
+    }
+
+    const userLimit = this.rateLimit.checkRateLimit(
+      `totp:user:${challenge.sub}`,
+      5,
+      15 * 60_000
+    );
+    if (!userLimit.allowed) {
+      const retryAfter = Math.max(
+        1,
+        Math.ceil((userLimit.resetAt - Date.now()) / 1000)
+      );
+      throw new LoginRateLimitException(
+        "Too many two-factor attempts. Please wait before trying again.",
+        retryAfter
+      );
+    }
+
+    if (params.ip) {
+      const ipLimit = this.rateLimit.checkRateLimit(
+        `totp:ip:${params.ip}`,
+        15,
+        15 * 60_000
+      );
+      if (!ipLimit.allowed) {
+        const retryAfter = Math.max(
+          1,
+          Math.ceil((ipLimit.resetAt - Date.now()) / 1000)
+        );
+        throw new LoginRateLimitException(
+          "Too many two-factor attempts from this IP.",
+          retryAfter
+        );
+      }
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: challenge.sub },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        isActive: true,
+        totpEnabled: true,
+        totpSecretEncrypted: true,
+        totpLastUsedStep: true,
+      },
+    });
+
+    if (
+      !user ||
+      !user.isActive ||
+      !user.totpEnabled ||
+      (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN")
+    ) {
+      throw new AuthApiException("Two-factor verification is not available.", 401);
+    }
+
+    const verified = await this.verifySecondFactorForUser({
+      userId: user.id,
+      totpSecretEncrypted: user.totpSecretEncrypted,
+      totpLastUsedStep: user.totpLastUsedStep,
+      code: parsed.data.code,
+      recoveryCode: parsed.data.recoveryCode,
+    });
+
+    if (!verified) {
+      log.warn(
+        { event: "totp_login_failed", userId: user.id },
+        "Invalid two-factor verification code"
+      );
+      await this.prisma.auditLog.create({
+        data: {
+          adminId: user.id,
+          action: "TOTP_LOGIN_FAILED",
+          entityType: "User",
+          entityId: user.id,
+        },
+      });
+      throw new AuthApiException(
+        "Invalid or already used two-factor code.",
+        401
+      );
+    }
+
+    const now = new Date();
+    const session = await this.createServerSession(user.id, {
+      userAgent: params.userAgent,
+      ipAddress: params.ip,
+      twoFactorVerifiedAt: now,
+    });
+    const token = await this.createSessionToken({
+      sub: user.id,
+      sid: session.id,
+      email: user.email,
+      role: user.role as UserRoleType,
+      name: user.name,
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        adminId: user.id,
+        action:
+          verified.method === "recovery"
+            ? "RECOVERY_CODE_USED"
+            : "TOTP_LOGIN_VERIFIED",
+        entityType: "User",
+        entityId: user.id,
+        newValues: { method: verified.method },
+      },
+    });
+
+    log.info(
+      {
+        event: "totp_login_success",
+        userId: user.id,
+        sessionId: session.id,
+        method: verified.method,
+      },
+      "Privileged user completed 2FA authentication"
+    );
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role as UserRoleType,
+      },
+      token,
+    };
+  }
+
+  async setupTotp(ctx: SessionContext, requestId?: string) {
+    if (ctx.user.role !== "ADMIN" && ctx.user.role !== "SUPER_ADMIN") {
+      throw new AuthApiException(
+        "Two-factor enrollment is restricted to administrative accounts.",
+        403
+      );
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: ctx.user.id },
+      select: { id: true, email: true, totpEnabled: true },
+    });
+    if (!user) {
+      throw new AuthApiException("User not found", 404);
+    }
+    if (user.totpEnabled) {
+      throw new AuthApiException(
+        "Two-factor authentication is already enabled.",
+        409
+      );
+    }
+
+    const provisioning = await generateTotpProvisioning(user.email);
+    const encrypted = encryptTotpSecret(
+      provisioning.secretBase32,
+      loadApiEnv().totpEncryptionKey
+    );
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        totpSecretEncrypted: encrypted,
+        totpEnabled: false,
+        totpLastUsedStep: null,
+      },
+    });
+
+    createApiLogger("auth.2fa.setup", { requestId }).info(
+      { event: "totp_setup_started", userId: user.id },
+      "TOTP setup initiated"
+    );
+
+    return {
+      qrCodeDataUrl: provisioning.qrCodeDataUrl,
+      otpauthUri: provisioning.otpauthUri,
+      manualEntryKey: provisioning.secretBase32,
+    };
+  }
+
+  async verifyTotpSetup(
+    ctx: SessionContext,
+    body: unknown,
+    requestId?: string
+  ) {
+    if (ctx.user.role !== "ADMIN" && ctx.user.role !== "SUPER_ADMIN") {
+      throw new AuthApiException("Forbidden", 403);
+    }
+    const parsed = TotpCodeSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new AuthApiException("Enter a valid 6-digit authenticator code.", 400);
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: ctx.user.id },
+      select: {
+        id: true,
+        totpEnabled: true,
+        totpSecretEncrypted: true,
+      },
+    });
+    if (!user || !user.totpSecretEncrypted) {
+      throw new AuthApiException(
+        "TOTP setup has not been started. Generate a QR code first.",
+        400
+      );
+    }
+    if (user.totpEnabled) {
+      throw new AuthApiException(
+        "Two-factor authentication is already enabled.",
+        409
+      );
+    }
+
+    const secretBase32 = decryptTotpSecret(
+      user.totpSecretEncrypted,
+      loadApiEnv().totpEncryptionKey
+    );
+    const check = verifyTotpCode({
+      secretBase32,
+      code: parsed.data.code,
+      lastUsedStep: null,
+    });
+    if (!check.valid) {
+      throw new AuthApiException(
+        "Invalid authenticator code. Please try again.",
+        400
+      );
+    }
+
+    const recoveryCodes = generateRecoveryCodes(8);
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          totpEnabled: true,
+          totpEnrolledAt: now,
+          totpLastUsedStep: check.matchedStep,
+        },
+      });
+      await tx.userRecoveryCode.deleteMany({ where: { userId: user.id } });
+      await tx.userRecoveryCode.createMany({
+        data: recoveryCodes.map((c) => ({
+          userId: user.id,
+          codeHash: hashRecoveryCode(user.id, c),
+        })),
+      });
+      await tx.session.update({
+        where: { id: ctx.sessionId },
+        data: { twoFactorVerifiedAt: now },
+      });
+      await tx.auditLog.create({
+        data: {
+          adminId: user.id,
+          action: "TOTP_ENROLLED",
+          entityType: "User",
+          entityId: user.id,
+        },
+      });
+    });
+
+    createApiLogger("auth.2fa.verify-setup", { requestId }).info(
+      { event: "totp_enrolled", userId: user.id },
+      "TOTP two-factor authentication enabled"
+    );
+
+    return {
+      enabled: true,
+      recoveryCodes,
+    };
+  }
+
+  async disableTotp(ctx: SessionContext, body: unknown, requestId?: string) {
+    if (ctx.user.role !== "ADMIN" && ctx.user.role !== "SUPER_ADMIN") {
+      throw new AuthApiException("Forbidden", 403);
+    }
+    const parsed = TotpDisableSchema.safeParse(body);
+    if (
+      !parsed.success ||
+      (!parsed.data.code?.trim() && !parsed.data.recoveryCode?.trim())
+    ) {
+      throw new AuthApiException(
+        "Current password and a 6-digit authenticator or recovery code are required.",
+        400
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: ctx.user.id },
+      select: {
+        id: true,
+        passwordHash: true,
+        totpEnabled: true,
+        totpSecretEncrypted: true,
+        totpLastUsedStep: true,
+      },
+    });
+    if (!user || !user.totpEnabled) {
+      throw new AuthApiException("Two-factor authentication is not enabled.", 400);
+    }
+    if (!(await this.verifyPassword(parsed.data.password, user.passwordHash))) {
+      throw new AuthApiException("Current password is incorrect.", 403);
+    }
+
+    const verified = await this.verifySecondFactorForUser({
+      userId: user.id,
+      totpSecretEncrypted: user.totpSecretEncrypted,
+      totpLastUsedStep: user.totpLastUsedStep,
+      code: parsed.data.code,
+      recoveryCode: parsed.data.recoveryCode,
+    });
+    if (!verified) {
+      throw new AuthApiException(
+        "Invalid two-factor or recovery code.",
+        401
+      );
+    }
+
+    const revokedOtherSessions = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          totpEnabled: false,
+          totpSecretEncrypted: null,
+          totpEnrolledAt: null,
+          totpLastUsedStep: null,
+        },
+      });
+      await tx.userRecoveryCode.deleteMany({ where: { userId: user.id } });
+      const revoked = await tx.session.updateMany({
+        where: {
+          userId: user.id,
+          id: { not: ctx.sessionId },
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: new Date(),
+          revokedReason: "TOTP_DISABLED",
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          adminId: user.id,
+          action: "TOTP_DISABLED",
+          entityType: "User",
+          entityId: user.id,
+          newValues: { revokedOtherSessions: revoked.count },
+        },
+      });
+      return revoked.count;
+    });
+
+    createApiLogger("auth.2fa.disable", { requestId }).info(
+      { event: "totp_disabled", userId: user.id, revokedOtherSessions },
+      "TOTP disabled and other sessions revoked"
+    );
+
+    return { disabled: true, revokedOtherSessions };
+  }
+
+  async stepUpTotp(ctx: SessionContext, body: unknown, requestId?: string) {
+    if (ctx.user.role !== "ADMIN" && ctx.user.role !== "SUPER_ADMIN") {
+      throw new AuthApiException("Forbidden", 403);
+    }
+    const parsed = TotpStepUpSchema.safeParse(body);
+    if (
+      !parsed.success ||
+      (!parsed.data.code?.trim() && !parsed.data.recoveryCode?.trim())
+    ) {
+      throw new AuthApiException(
+        "A valid 6-digit authenticator or recovery code is required.",
+        400
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: ctx.user.id },
+      select: {
+        id: true,
+        totpEnabled: true,
+        totpSecretEncrypted: true,
+        totpLastUsedStep: true,
+      },
+    });
+    if (!user || !user.totpEnabled) {
+      throw new AuthApiException("Two-factor authentication is not enabled.", 400);
+    }
+
+    const verified = await this.verifySecondFactorForUser({
+      userId: user.id,
+      totpSecretEncrypted: user.totpSecretEncrypted,
+      totpLastUsedStep: user.totpLastUsedStep,
+      code: parsed.data.code,
+      recoveryCode: parsed.data.recoveryCode,
+    });
+    if (!verified) {
+      throw new AuthApiException("Invalid two-factor code.", 401);
+    }
+
+    const now = new Date();
+    await this.prisma.session.update({
+      where: { id: ctx.sessionId },
+      data: { twoFactorVerifiedAt: now },
+    });
+
+    createApiLogger("auth.2fa.step-up", { requestId }).info(
+      { event: "totp_step_up", userId: user.id, sessionId: ctx.sessionId },
+      "2FA step-up verification completed"
+    );
+
+    return { verified: true, twoFactorVerifiedAt: now.toISOString() };
   }
 }
 

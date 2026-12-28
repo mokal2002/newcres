@@ -99,6 +99,10 @@ model User {
   isVerifiedProvider  Boolean   @default(false)
   verificationDocUrl  String?
   isActive            Boolean   @default(true)
+  totpEnabled         Boolean   @default(false)
+  totpSecretEncrypted String?
+  totpEnrolledAt      DateTime?
+  totpLastUsedStep    Int?
   emailVerified       DateTime?
   verificationToken   String?
   resetToken          String?
@@ -144,6 +148,7 @@ model User {
   subscriptions        ProviderSubscription[]
   abuseReports         AbuseReport[]
   sessions             Session[]
+  recoveryCodes        UserRecoveryCode[]
   savedAddresses       CustomerAddress[]
 
   @@index([role, createdAt])
@@ -153,20 +158,33 @@ model User {
 }
 
 model Session {
-  id            String    @id @default(cuid())
-  userId        String
-  expiresAt     DateTime
-  revokedAt     DateTime?
-  revokedReason String?
-  createdAt     DateTime  @default(now())
-  lastSeenAt    DateTime  @default(now())
-  userAgent     String?
-  ipAddress     String?
+  id                  String    @id @default(cuid())
+  userId              String
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  revokedReason       String?
+  twoFactorVerifiedAt DateTime?
+  createdAt           DateTime  @default(now())
+  lastSeenAt          DateTime  @default(now())
+  userAgent           String?
+  ipAddress           String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt, expiresAt])
   @@index([expiresAt])
+}
+
+model UserRecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
 }
 
 model Category {

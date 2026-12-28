@@ -30,6 +30,8 @@ Copy `.env.example` to `.env` on the target host and populate:
 - **Database**: `POSTGRES_USER`, `CRESCENT_DB_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`
 - **Auth & Proxy (Fail-closed in `NODE_ENV=production`)**:
   - `AUTH_SECRET`: 32+ random characters (`openssl rand -base64 48`).
+  - `TOTP_ENCRYPTION_KEY`: **Required** separate 32+ random characters for AES-256-GCM TOTP secret encryption (must never reuse `AUTH_SECRET`).
+  - `TOTP_ENFORCEMENT_MODE`: `"required"` (default in production Compose) or `"optional"`.
   - `TRUST_PROXY_HEADERS`: **Must be `"true"`** (required by both `docker-compose.yml` and startup validation in `src/instrumentation.ts` and `apps/api/src/config/env.ts`).
   - `CORS_ORIGIN`: **Required** exact origin allowlist (e.g. `https://your-domain.example`), no wildcard `*` or trailing slash.
   - `NEXT_PUBLIC_APP_URL`: Public HTTPS URL (e.g. `https://your-domain.example`).

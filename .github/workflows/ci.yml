@@ -105,6 +105,7 @@ jobs:
           DATABASE_URL="$TEST_DB_URL" \
           AUTH_TEST_DATABASE_URL="$TEST_DB_URL" \
           AUTH_SECRET="ci-only-ephemeral-secret-at-least-32-chars-long" \
+          TOTP_ENCRYPTION_KEY="ci-only-ephemeral-totp-key-at-least-32-chars-long" \
           NODE_ENV="test" \
           TRUST_PROXY_HEADERS="false" \
           CORS_ORIGIN="http://localhost:3000" \
@@ -264,6 +265,7 @@ jobs:
           API_PORT: "4000"
           CORS_ORIGIN: http://localhost:3000
           TRUST_PROXY_HEADERS: "false"
+          TOTP_ENCRYPTION_KEY: ci-only-ephemeral-totp-key-at-least-32-chars-long
         run: |
           set -euo pipefail
           nohup node apps/api/dist/main.js > /tmp/crescent-api-pw.log 2>&1 &

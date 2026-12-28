@@ -117,8 +117,20 @@ export class AuthController {
         userAgent,
         requestId: req.requestId,
       });
+      if (result.requiresTwoFactor) {
+        res.status(200).json({
+          requiresTwoFactor: true,
+          challengeToken: result.challengeToken,
+        });
+        return;
+      }
       setSessionCookieOnResponse(res, result.token);
-      res.status(200).json({ user: result.user });
+      res.status(200).json({
+        user: result.user,
+        ...(result.requiresTwoFactorEnrollment
+          ? { requiresTwoFactorEnrollment: true }
+          : {}),
+      });
     } catch (err) {
       this.handleControllerError(
         res,
@@ -338,6 +350,146 @@ export class AuthController {
         err,
         "Failed to revoke session",
         "api.auth.sessions",
+        req.requestId
+      );
+    }
+  }
+
+  @Post("2fa/login-verify")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Verify TOTP or recovery code to complete login" })
+  async verifyTotpLogin(
+    @Body() body: unknown,
+    @Req() req: AuthRequest,
+    @Res() res: Response
+  ): Promise<void> {
+    try {
+      const ip = this.rateLimit.getClientIpFromHeaders(req.headers);
+      const userAgent =
+        typeof req.headers["user-agent"] === "string"
+          ? req.headers["user-agent"]
+          : null;
+      const result = await this.authService.verifyTotpChallengeAndLogin({
+        body,
+        ip,
+        userAgent,
+        requestId: req.requestId,
+      });
+      setSessionCookieOnResponse(res, result.token);
+      res.status(200).json({ user: result.user });
+    } catch (err) {
+      this.handleControllerError(
+        res,
+        err,
+        "Two-factor verification failed",
+        "api.auth.2fa.login-verify",
+        req.requestId
+      );
+    }
+  }
+
+  @Post("2fa/setup")
+  @UseGuards(JwtSessionGuard)
+  @HttpCode(200)
+  @ApiOperation({ summary: "Initiate TOTP enrollment for ADMIN or SUPER_ADMIN" })
+  async setupTotp(
+    @CurrentAuth() ctx: SessionContext,
+    @Req() req: AuthRequest,
+    @Res() res: Response
+  ): Promise<void> {
+    try {
+      const result = await this.authService.setupTotp(ctx, req.requestId);
+      res.status(200).json(result);
+    } catch (err) {
+      this.handleControllerError(
+        res,
+        err,
+        "Failed to initialize TOTP setup",
+        "api.auth.2fa.setup",
+        req.requestId
+      );
+    }
+  }
+
+  @Post("2fa/verify-setup")
+  @UseGuards(JwtSessionGuard)
+  @HttpCode(200)
+  @ApiOperation({ summary: "Confirm TOTP setup and issue single-use recovery codes" })
+  async verifyTotpSetup(
+    @CurrentAuth() ctx: SessionContext,
+    @Body() body: unknown,
+    @Req() req: AuthRequest,
+    @Res() res: Response
+  ): Promise<void> {
+    try {
+      const result = await this.authService.verifyTotpSetup(
+        ctx,
+        body,
+        req.requestId
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      this.handleControllerError(
+        res,
+        err,
+        "Failed to verify TOTP setup",
+        "api.auth.2fa.verify-setup",
+        req.requestId
+      );
+    }
+  }
+
+  @Post("2fa/disable")
+  @UseGuards(JwtSessionGuard)
+  @HttpCode(200)
+  @ApiOperation({ summary: "Disable TOTP and revoke other active sessions" })
+  async disableTotp(
+    @CurrentAuth() ctx: SessionContext,
+    @Body() body: unknown,
+    @Req() req: AuthRequest,
+    @Res() res: Response
+  ): Promise<void> {
+    try {
+      const result = await this.authService.disableTotp(
+        ctx,
+        body,
+        req.requestId
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      this.handleControllerError(
+        res,
+        err,
+        "Failed to disable TOTP",
+        "api.auth.2fa.disable",
+        req.requestId
+      );
+    }
+  }
+
+  @Post("2fa/step-up")
+  @UseGuards(JwtSessionGuard)
+  @HttpCode(200)
+  @ApiOperation({ summary: "Refresh two-factor verification for sensitive operations" })
+  async stepUpTotp(
+    @CurrentAuth() ctx: SessionContext,
+    @Body() body: unknown,
+    @Req() req: AuthRequest,
+    @Res() res: Response
+  ): Promise<void> {
+    try {
+      const result = await this.authService.stepUpTotp(
+        ctx,
+        body,
+        req.requestId
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      this.handleControllerError(
+        res,
+        err,
+        "Two-factor step-up verification failed",
+        "api.auth.2fa.step-up",
         req.requestId
       );
     }
