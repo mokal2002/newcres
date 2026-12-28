@@ -392,9 +392,24 @@ export class BookingsService {
 
     const { booking, outboxKeys } = await this.prisma.$transaction(
       async (tx) => {
+        if (!staffId) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`provider:${service.providerId}:${dateKey}`}))`;
+        }
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${serviceId}:${dateKey}`}))`;
         if (staffId) {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`staff:${staffId}:${dateKey}`}))`;
+        }
+
+        if (!staffId) {
+          await this.assertSoloProviderCapacityInTx(tx, {
+            providerId: service.providerId,
+            dateKey,
+            dayStart,
+            dayEnd,
+            startAt,
+            endAt,
+            bufferMinutes,
+          });
         }
 
         if (staffId) {
@@ -1156,7 +1171,26 @@ export class BookingsService {
         const dateKey = dayStart.toISOString().slice(0, 10);
 
         if (isReschedule && nextTimeSlot) {
+          const effectiveStaffId = validatedStaff
+            ? validatedStaff.id
+            : booking.staffId;
+          if (!effectiveStaffId) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`provider:${booking.providerId}:${dateKey}`}))`;
+          }
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${booking.serviceId}:${dateKey}`}))`;
+
+          if (!effectiveStaffId) {
+            await this.assertSoloProviderCapacityInTx(tx, {
+              providerId: booking.providerId,
+              dateKey,
+              dayStart,
+              dayEnd,
+              startAt: targetWin.startAt,
+              endAt: targetWin.endAt,
+              bufferMinutes,
+              excludeBookingId: booking.id,
+            });
+          }
 
           const dayBookings = await tx.booking.findMany({
             where: {
@@ -1174,9 +1208,6 @@ export class BookingsService {
               service: { select: { durationMinutes: true } },
             },
           });
-          const effectiveStaffId = validatedStaff
-            ? validatedStaff.id
-            : booking.staffId;
           const hasConflict = dayBookings.some((b) => {
             if (
               effectiveStaffId &&
@@ -1488,5 +1519,62 @@ export class BookingsService {
     }
 
     return { booking: updated };
+  }
+
+  private async assertSoloProviderCapacityInTx(
+    tx: Prisma.TransactionClient,
+    params: {
+      providerId: string;
+      dateKey: string;
+      dayStart: Date;
+      dayEnd: Date;
+      startAt: Date;
+      endAt: Date;
+      bufferMinutes: number;
+      excludeBookingId?: string;
+    }
+  ): Promise<void> {
+    const activeStaffCount = await tx.staffMember.count({
+      where: { providerId: params.providerId, isActive: true },
+    });
+    if (activeStaffCount > 0) {
+      return;
+    }
+
+    const providerDayBookings = await tx.booking.findMany({
+      where: {
+        providerId: params.providerId,
+        ...(params.excludeBookingId
+          ? { id: { not: params.excludeBookingId } }
+          : {}),
+        startDate: { gte: params.dayStart, lte: params.dayEnd },
+        status: { notIn: ["CANCELLED", "EXPIRED"] },
+      },
+      select: {
+        id: true,
+        startDate: true,
+        endDate: true,
+        timeSlot: true,
+        service: { select: { durationMinutes: true } },
+      },
+    });
+
+    const hasProviderOverlap = providerDayBookings.some((b) => {
+      const w = getExistingBookingWindow(b, b.service.durationMinutes);
+      return intervalsOverlap(
+        params.startAt,
+        params.endAt,
+        w.startAt,
+        w.endAt,
+        params.bufferMinutes
+      );
+    });
+
+    if (hasProviderOverlap) {
+      throw new AuthApiException(
+        "This provider already has another booking during the selected time.",
+        409
+      );
+    }
   }
 }
