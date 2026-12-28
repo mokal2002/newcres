@@ -239,13 +239,21 @@ export class RazorpayGateway implements PaymentGateway {
         amount: Math.round(input.amount * 100),
         notes: input.reason ? { reason: input.reason } : undefined,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
 
-    const data = (await res.json()) as { id?: string; status?: string };
+    const data = (await res.json()) as {
+      id?: string;
+      status?: string;
+      error?: { description?: string };
+    };
+    if (!res.ok) {
+      throw new Error(data?.error?.description || `Razorpay refund failed (${res.status})`);
+    }
     return {
-      refunded: res.ok,
+      refunded: true,
       externalRefundId: data?.id,
-      status: res.ok ? (data.status === "processed" ? "REFUNDED" : "PENDING") : "FAILED",
+      status: data.status === "processed" ? "REFUNDED" : "PENDING",
     };
   }
 }

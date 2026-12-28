@@ -75,6 +75,7 @@ export interface RefundRequestInput {
   amount: number;
   currency: string;
   reason?: string;
+  idempotencyKey?: string;
 }
 
 export interface RefundResult {

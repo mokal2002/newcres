@@ -177,12 +177,15 @@ export class StripeGateway implements PaymentGateway {
 
   async refundPayment(input: RefundRequestInput): Promise<RefundResult> {
     const stripe = this.getClient();
-    const refund = await stripe.refunds.create({
-      payment_intent: input.externalPaymentId,
-      amount: Math.round(input.amount * 100),
-      reason: "requested_by_customer",
-      metadata: input.reason ? { reason: input.reason } : undefined,
-    });
+    const refund = await stripe.refunds.create(
+      {
+        payment_intent: input.externalPaymentId,
+        amount: Math.round(input.amount * 100),
+        reason: "requested_by_customer",
+        metadata: input.reason ? { reason: input.reason } : undefined,
+      },
+      input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined
+    );
 
     return {
       refunded: refund.status === "succeeded" || refund.status === "pending",

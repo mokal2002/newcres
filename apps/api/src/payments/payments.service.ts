@@ -10,6 +10,7 @@ import type {
   CheckoutResponse,
   PaymentGateway,
   PaymentGatewayName,
+  RefundResult,
   VerifyPaymentResult,
   WebhookEvent,
 } from "./types";
@@ -613,5 +614,135 @@ export class PaymentsService {
         },
       })
       .catch(() => {});
+  }
+
+  async verifyPaymentManuallyByAdmin(
+    paymentId: string,
+    status: "PAID" | "FAILED"
+  ) {
+    const { payment, notify } = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.payment.findUnique({ where: { id: paymentId } });
+      if (!existing) {
+        throw new AuthApiException("Payment not found", 404);
+      }
+
+      if (existing.status === "REFUNDED") {
+        throw new AuthApiException("Cannot modify a refunded payment", 409);
+      }
+
+      if (status === "FAILED") {
+        if (existing.status === "PAID") {
+          throw new AuthApiException(
+            "Cannot mark an already paid payment as failed",
+            409
+          );
+        }
+        const updated = await tx.payment.update({
+          where: { id: paymentId },
+          data: { status: "FAILED" },
+        });
+        await tx.booking.updateMany({
+          where: {
+            id: existing.bookingId,
+            paymentStatus: { notIn: ["PAID", "REFUNDED"] },
+          },
+          data: { paymentStatus: "FAILED" },
+        });
+        return { payment: updated, notify: null };
+      }
+
+      if (existing.status === "PAID") {
+        return { payment: existing, notify: null };
+      }
+
+      const postCommit = await this.markPaymentSucceededInTx(tx, {
+        internalTransactionId: existing.id,
+        bookingId: existing.bookingId,
+        externalOrderId:
+          existing.gatewayOrderId || existing.externalId || undefined,
+        externalPaymentId: existing.gatewayPaymentId || undefined,
+        gatewayName: existing.gateway as PaymentGatewayName,
+        currency: existing.currency,
+      });
+
+      const updated = await tx.payment.findUniqueOrThrow({
+        where: { id: paymentId },
+      });
+      return { payment: updated, notify: postCommit };
+    });
+
+    if (notify) {
+      await this.dispatchPostCommit(notify);
+    }
+
+    return payment;
+  }
+
+  async refundBookingPayment(params: {
+    bookingId: string;
+    amount: number;
+    reason?: string;
+    idempotencyKey?: string;
+  }): Promise<RefundResult> {
+    const payment = await this.prisma.payment.findFirst({
+      where: { bookingId: params.bookingId, status: "PAID" },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (!payment) {
+      return { refunded: true, status: "REFUNDED" };
+    }
+
+    const gateway = getGatewayByName(payment.gateway);
+    const extPayId = payment.gatewayPaymentId || payment.externalId;
+
+    if (gateway.name !== "sandbox" && gateway.isConfigured() && extPayId) {
+      try {
+        const result = await gateway.refundPayment({
+          externalPaymentId: extPayId,
+          externalOrderId: payment.gatewayOrderId || undefined,
+          amount: params.amount,
+          currency: payment.currency,
+          reason: params.reason,
+          idempotencyKey: params.idempotencyKey,
+        });
+
+        if (!result.refunded || result.status === "FAILED") {
+          await this.prisma.payment.update({
+            where: { id: payment.id },
+            data: { refundStatus: "FAILED" },
+          });
+          throw new AuthApiException(
+            "External gateway refund failed. Please retry or reconcile.",
+            502
+          );
+        }
+
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            refundStatus: result.status,
+            refundedAmount: params.amount,
+          },
+        });
+        return result;
+      } catch (err) {
+        if (err instanceof AuthApiException) throw err;
+        await this.prisma.payment
+          .update({
+            where: { id: payment.id },
+            data: { refundStatus: "FAILED" },
+          })
+          .catch(() => {});
+        throw new AuthApiException(
+          err instanceof Error
+            ? `Gateway refund error: ${err.message}`
+            : "External gateway refund failed.",
+          502
+        );
+      }
+    }
+
+    return { refunded: true, status: "REFUNDED" };
   }
 }

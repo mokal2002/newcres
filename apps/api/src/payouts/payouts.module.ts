@@ -7,5 +7,6 @@ import { PayoutsService } from "./payouts.service";
   imports: [MailModule],
   controllers: [PayoutsController],
   providers: [PayoutsService],
+  exports: [PayoutsService],
 })
 export class PayoutsModule {}

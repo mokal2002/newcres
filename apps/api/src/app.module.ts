@@ -3,6 +3,7 @@ import { APP_FILTER } from "@nestjs/core";
 import { AddressesModule } from "./addresses/addresses.module";
 import { AdminContentModule } from "./admin-content/admin-content.module";
 import { AdminDeletionRequestsModule } from "./admin-deletion-requests/admin-deletion-requests.module";
+import { AdminFinanceModule } from "./admin-finance/admin-finance.module";
 import { AdminOperationsModule } from "./admin-operations/admin-operations.module";
 import { AdminOversightModule } from "./admin-oversight/admin-oversight.module";
 import { AdminRolesModule } from "./admin-roles/admin-roles.module";
@@ -55,6 +56,7 @@ import { RequestIdMiddleware } from "./common/request-id.middleware";
     AdminRolesModule,
     AdminSettingsModule,
     AdminSystemModule,
+    AdminFinanceModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: JsonParseExceptionFilter }],
 })
